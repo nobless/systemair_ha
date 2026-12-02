@@ -13,7 +13,6 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
@@ -33,6 +32,7 @@ from .const import (
     DEFAULT_ENABLE_ALARM_HISTORY,
     DEFAULT_FAN_POWER_EXPONENT,
     DEFAULT_FAN_POWER_FACTOR,
+    UNIT_PARTS_PER_MILLION,
     resolve_model_specs,
 )
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
@@ -304,7 +304,7 @@ ENTITY_DESCRIPTIONS = (
         key="co2_level",
         translation_key="co2_level",
         device_class=SensorDeviceClass.CO2,
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=UNIT_PARTS_PER_MILLION,
         state_class=SensorStateClass.MEASUREMENT,
         registry=parameter_map["REG_DEMC_CO2_HIGHEST"],
     ),

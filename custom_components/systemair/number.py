@@ -13,7 +13,6 @@ from homeassistant.components.number import (
     NumberMode,
 )
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     EntityCategory,
     UnitOfTemperature,
@@ -21,6 +20,7 @@ from homeassistant.const import (
 )
 from homeassistant.exceptions import HomeAssistantError
 
+from .const import UNIT_PARTS_PER_MILLION
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
 from .modbus import ModbusParameter, parameter_map
 from .profiles import DEVICE_PROFILE_SAVE
@@ -252,7 +252,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         device_class=NumberDeviceClass.CO2,
         native_step=1,
         mode=NumberMode.BOX,
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=UNIT_PARTS_PER_MILLION,
         icon="mdi:molecule-co2",
         registry=parameter_map["REG_SENSOR_MODBUS_CO2"],
     ),

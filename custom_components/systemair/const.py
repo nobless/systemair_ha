@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from logging import Logger, getLogger
 from typing import Any
 
+import homeassistant.const
+
 LOGGER: Logger = getLogger(__package__)
 
 DOMAIN = "systemair"
@@ -23,6 +25,12 @@ CONF_SUPPLY_AIRFLOW_MAX = "supply_airflow_max"
 CONF_EXTRACT_AIRFLOW_MAX = "extract_airflow_max"
 CONF_DEVICE_ID = "device_id"
 CONF_DEVICE_NAME = "device_name"
+# UnitOfRatio replaces the deprecated CONCENTRATION_PARTS_PER_MILLION in Home
+# Assistant 2026.8; older versions (hacs.json minimum is 2025.10) use the same
+# "ppm" string.
+_UNIT_OF_RATIO = getattr(homeassistant.const, "UnitOfRatio", None)
+UNIT_PARTS_PER_MILLION: str = _UNIT_OF_RATIO.PARTS_PER_MILLION if _UNIT_OF_RATIO is not None else "ppm"
+
 DEFAULT_PORT = 502
 DEFAULT_SLAVE_ID = 1
 DEFAULT_WEB_API_MAX_REGISTERS = 70
