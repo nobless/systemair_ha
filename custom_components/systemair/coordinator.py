@@ -35,6 +35,11 @@ if TYPE_CHECKING:
     from .data import SystemairConfigEntry
 
 
+# Consecutive failed WebAPI polls served from the last known data before the
+# coordinator reports the update as failed.
+TRANSIENT_FAILURE_THRESHOLD = 3
+
+
 class InvalidBooleanValueError(HomeAssistantError):
     """Exception raised for invalid boolean values."""
 
@@ -45,6 +50,8 @@ class InvalidBooleanValueError(HomeAssistantError):
 
 class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Class to manage fetching data from the API."""
+
+    _transient_failures = 0
 
     config_entry: SystemairConfigEntry
 
@@ -258,6 +265,52 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except SystemairApiClientError as exception:
             LOGGER.error("Failed to setup WebAPI: %s", exception)
 
+    async def _async_update_webapi_data(self, *, enable_alarm_details: bool, enable_alarm_history: bool) -> dict[str, Any]:
+        """
+        Poll the WebAPI, riding out short gateway hiccups.
+
+        SAVECONNECT 2.0 gateways regularly drop single requests. Up to
+        TRANSIENT_FAILURE_THRESHOLD consecutive failed (or partially failed)
+        polls keep the last known values; after that the update fails so
+        entities go unavailable instead of silently showing stale data.
+        """
+        partial_error: Exception | None = None
+        try:
+            # The first refresh reads every block so all entities have data
+            # immediately; later polls only read registers entities asked for.
+            if self.modbus_parameters and self.data is not None:
+                new_data = await self.client.async_get_data(self.modbus_parameters)
+                partial_error = getattr(self.client, "last_read_error", None)
+            else:
+                new_data = await self.client.get_all_data(
+                    enable_alarm_details=enable_alarm_details,
+                    enable_alarm_history=enable_alarm_history,
+                )
+        except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError):
+            raise
+        except (ModbusConnectionError, SystemairApiClientError) as err:
+            return self._transient_failure(err)
+
+        merged = {**self.data, **new_data} if self.data else new_data
+        if partial_error is not None:
+            self._transient_failure(partial_error)
+            return merged
+        self._transient_failures = 0
+        return merged
+
+    def _transient_failure(self, err: Exception) -> dict[str, Any]:
+        """Count a failed WebAPI poll and return cached data while within tolerance."""
+        self._transient_failures += 1
+        if self.data is None or self._transient_failures > TRANSIENT_FAILURE_THRESHOLD:
+            raise UpdateFailed(err) from err
+        LOGGER.debug(
+            "WebAPI poll failed (%d/%d), keeping last known values: %s",
+            self._transient_failures,
+            TRANSIENT_FAILURE_THRESHOLD,
+            err,
+        )
+        return self.data
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Update data via library."""
         try:
@@ -268,11 +321,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 CONF_ENABLE_ALARM_HISTORY, default_enable_alarm_history(is_webapi=self._is_webapi)
             )
             if self._is_webapi:
-                # The first refresh reads every block so all entities have data
-                # immediately; later polls only read registers entities asked for.
-                if self.modbus_parameters and self.data is not None:
-                    return await self.client.async_get_data(self.modbus_parameters)
-                return await self.client.get_all_data(
+                return await self._async_update_webapi_data(
                     enable_alarm_details=enable_alarm_details,
                     enable_alarm_history=enable_alarm_history,
                 )

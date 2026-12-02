@@ -18,6 +18,7 @@ class FakeWebApiClient:
     def __init__(self) -> None:
         """Initialize call log."""
         self.calls: list[tuple[str, Any]] = []
+        self.last_read_error: Exception | None = None
 
     async def get_all_data(self, **kwargs: bool) -> dict[str, int]:
         """Return a full block read."""
@@ -65,3 +66,42 @@ class WebApiPollingTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(client.calls[-1][0], "async_get_data")
         self.assertIn(15701, client.calls[-1][1])
+
+
+class WebApiTransientFailureTest(unittest.IsolatedAsyncioTestCase):
+    """Short WebAPI outages keep cached data; long ones fail the update."""
+
+    async def test_cached_data_until_threshold_then_update_failed(self) -> None:
+        """Three failed polls serve the last data, the fourth raises UpdateFailed."""
+        from homeassistant.helpers.update_coordinator import UpdateFailed  # noqa: PLC0415
+
+        from custom_components.systemair.api import ModbusConnectionError  # noqa: PLC0415
+        from custom_components.systemair.coordinator import TRANSIENT_FAILURE_THRESHOLD  # noqa: PLC0415
+
+        client = FakeWebApiClient()
+        coordinator = _coordinator(client)
+        coordinator.data = {"1": 5}
+        coordinator.modbus_parameters = [parameter_map["REG_FUNCTION_ACTIVE_HEATER"]]
+
+        async def fail(_params: list[Any]) -> dict[str, int]:
+            msg = "MB DISCONNECTED"
+            raise ModbusConnectionError(msg)
+
+        client.async_get_data = fail  # type: ignore[method-assign]
+        for _ in range(TRANSIENT_FAILURE_THRESHOLD):
+            self.assertEqual(await coordinator._async_update_data(), {"1": 5})
+        with self.assertRaises(UpdateFailed):  # noqa: PT027
+            await coordinator._async_update_data()
+
+    async def test_partial_read_merges_and_counts_failure(self) -> None:
+        """A partial read merges new values over cached ones and counts as a failure."""
+        client = FakeWebApiClient()
+        client.last_read_error = RuntimeError("chunk failed")
+        coordinator = _coordinator(client)
+        coordinator.data = {"1": 5, "999": 9}
+        coordinator.modbus_parameters = [parameter_map["REG_FUNCTION_ACTIVE_HEATER"]]
+
+        data = await coordinator._async_update_data()
+
+        self.assertEqual(data["999"], 9)
+        self.assertEqual(coordinator._transient_failures, 1)
