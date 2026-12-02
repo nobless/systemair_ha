@@ -157,8 +157,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
     elif api_type == API_TYPE_HOMESOLUTION:
         coordinator.async_set_updated_data(client.unit)
     else:
-        # For Modbus TCP, just start normal updates
-        pass
+        # Modbus TCP / Serial: fetch data before platforms are set up so entities
+        # (and the climate HVAC mode list) are built from real register values,
+        # and raise ConfigEntryNotReady when the unit is unreachable.
+        try:
+            await coordinator.async_config_entry_first_refresh()
+        except Exception:
+            await client.stop()
+            raise
 
     entry.async_on_unload(entry.add_update_listener(async_options_update_listener))
 
