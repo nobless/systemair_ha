@@ -573,7 +573,7 @@ class SystemairSerialClient(SystemairClientBase):
             # Try to read a single register to verify communication
             result = await self._client.read_holding_registers(address=self.test_register - 1, count=1, device_id=self._slave_id)
             return not result.isError()
-        except (ModbusConnectionError, ConnectionException) as e:
+        except (ModbusConnectionError, ConnectionException, ModbusIOException) as e:
             LOGGER.error("Serial connection test failed: %s", e)
             return False
         except OSError as e:

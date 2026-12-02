@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from pymodbus.exceptions import ModbusIOException
 
-from custom_components.systemair.api import SystemairModbusClient
+from custom_components.systemair.api import SystemairModbusClient, SystemairSerialClient
 
 
 class FakeModbusTransport:
@@ -127,3 +127,15 @@ class ModbusRecoveryTest(unittest.IsolatedAsyncioTestCase):
             worker_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, RuntimeError):
                 await worker_task
+
+
+class SerialConnectionTestTest(unittest.IsolatedAsyncioTestCase):
+    """The serial connection test reports failure instead of raising."""
+
+    async def test_no_response_returns_false(self) -> None:
+        """A pymodbus no-response error (wrong slave ID or baud) is a failed test, not a crash."""
+        client = SystemairSerialClient(port="/dev/null")
+        transport = FakeModbusTransport(ModbusIOException("No response received"))
+        client._client = transport  # noqa: SLF001
+
+        self.assertFalse(await client.test_connection())
