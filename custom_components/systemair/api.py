@@ -1152,7 +1152,7 @@ class SystemairWebApiClient(SystemairClientBase):
             except TimeoutError as exception:
                 if attempt < max_retries - 1:
                     delay = base_delay * (2**attempt)
-                    LOGGER.warning(
+                    LOGGER.debug(
                         "Timeout on attempt %d/%d: %s. Retrying in %.2fs...",
                         attempt + 1,
                         max_retries,
@@ -1167,7 +1167,7 @@ class SystemairWebApiClient(SystemairClientBase):
             except (aiohttp.ClientError, socket.gaierror) as exception:
                 if attempt < max_retries - 1:
                     delay = base_delay * (2**attempt)
-                    LOGGER.warning(
+                    LOGGER.debug(
                         "Connection error on attempt %d/%d: %s. Retrying in %.2fs...",
                         attempt + 1,
                         max_retries,
@@ -1183,7 +1183,7 @@ class SystemairWebApiClient(SystemairClientBase):
                 # Retry communication errors (MB DISCONNECTED, empty response, invalid JSON)
                 if attempt < max_retries - 1:
                     delay = base_delay * (2**attempt)
-                    LOGGER.warning(
+                    LOGGER.debug(
                         "Communication error on attempt %d/%d. Retrying in %.2fs...",
                         attempt + 1,
                         max_retries,
