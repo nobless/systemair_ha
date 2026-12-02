@@ -1183,6 +1183,7 @@ parameters_list = [
         description="Temperature at which circulation pump for heating is started.",
         min_value=0,
         max_value=200,
+        scale_factor=10,
     ),
     ModbusParameter(
         register=2114,
@@ -1360,6 +1361,7 @@ parameters_list = [
         description="Temperature at which circulation pump for heating is started.",
         min_value=0,
         max_value=200,
+        scale_factor=10,
     ),
     ModbusParameter(
         register=2405,
@@ -1472,6 +1474,7 @@ parameters_list = [
         description="Temperature at which change over circulation pump is started.",
         min_value=0,
         max_value=200,
+        scale_factor=10,
     ),
     ModbusParameter(
         register=2452,
@@ -1500,6 +1503,7 @@ parameters_list = [
         description="Supply air temperature decrease during ECO mode.",
         min_value=0,
         max_value=100,
+        scale_factor=10,
     ),
     ModbusParameter(
         register=2505,
