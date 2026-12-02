@@ -307,6 +307,9 @@
             "outside_air_temperature": {
                 "name": "Outside air temperature"
             },
+            "room_air_temperature": {
+                "name": "Room air temperature"
+            },
             "extract_air_temperature": {
                 "name": "Extract air temperature"
             },

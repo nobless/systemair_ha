@@ -302,6 +302,9 @@
             "outside_air_temperature": {
                 "name": "Температура наружного воздуха"
             },
+            "room_air_temperature": {
+                "name": "Температура воздуха в помещении"
+            },
             "extract_air_temperature": {
                 "name": "Температура вытяжного воздуха"
             },

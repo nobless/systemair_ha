@@ -257,6 +257,15 @@ ENTITY_DESCRIPTIONS = (
         registry=parameter_map["REG_SENSOR_OAT"],
     ),
     SystemairSensorEntityDescription(
+        key="room_air_temperature",
+        translation_key="room_air_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        # Only units with a room sensor (or room-air control) report a real value.
+        entity_registry_enabled_default=False,
+        registry=parameter_map["REG_SENSOR_RAT"],
+    ),
+    SystemairSensorEntityDescription(
         key="extract_air_temperature",
         translation_key="extract_air_temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
