@@ -20,10 +20,10 @@ from .api import (
 from .const import (
     CONF_ENABLE_ALARM_DETAILS,
     CONF_ENABLE_ALARM_HISTORY,
-    DEFAULT_ENABLE_ALARM_DETAILS,
-    DEFAULT_ENABLE_ALARM_HISTORY,
     DOMAIN,
     LOGGER,
+    default_enable_alarm_details,
+    default_enable_alarm_history,
 )
 from .homesolution import SystemairHomeSolutionClient
 from .homesolution_mapping import resolve_homesolution_value
@@ -253,8 +253,12 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Update data via library."""
         try:
-            enable_alarm_details = self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, DEFAULT_ENABLE_ALARM_DETAILS)
-            enable_alarm_history = self.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, DEFAULT_ENABLE_ALARM_HISTORY)
+            enable_alarm_details = self.config_entry.options.get(
+                CONF_ENABLE_ALARM_DETAILS, default_enable_alarm_details(is_webapi=self._is_webapi)
+            )
+            enable_alarm_history = self.config_entry.options.get(
+                CONF_ENABLE_ALARM_HISTORY, default_enable_alarm_history(is_webapi=self._is_webapi)
+            )
             if self._is_webapi:
                 # The first refresh reads every block so all entities have data
                 # immediately; later polls only read registers entities asked for.

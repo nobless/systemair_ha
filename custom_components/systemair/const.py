@@ -29,6 +29,18 @@ DEFAULT_WEB_API_MAX_REGISTERS = 70
 DEFAULT_UPDATE_INTERVAL = 60
 DEFAULT_ENABLE_ALARM_DETAILS = True
 DEFAULT_ENABLE_ALARM_HISTORY = False
+
+
+def default_enable_alarm_details(*, is_webapi: bool) -> bool:
+    """Return the alarm-details default; WebAPI (SAVECONNECT 2.0) keeps it off to avoid hangs."""
+    return DEFAULT_ENABLE_ALARM_DETAILS and not is_webapi
+
+
+def default_enable_alarm_history(*, is_webapi: bool) -> bool:
+    """Return the alarm-history default; WebAPI (SAVECONNECT 2.0) keeps it off to avoid hangs."""
+    return DEFAULT_ENABLE_ALARM_HISTORY and not is_webapi
+
+
 DEFAULT_BASE_POWER = 16
 DEFAULT_FAN_POWER_FACTOR = 0.92
 DEFAULT_FAN_POWER_EXPONENT = 2.1

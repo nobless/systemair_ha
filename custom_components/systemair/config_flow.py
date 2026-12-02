@@ -58,6 +58,8 @@ from .const import (
     SERIAL_BYTESIZES,
     SERIAL_PARITIES,
     SERIAL_STOPBITS,
+    default_enable_alarm_details,
+    default_enable_alarm_history,
     resolve_model_specs,
 )
 from .profiles import (
@@ -759,8 +761,8 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
         # WebAPI (SAVECONNECT 2.0) has these disabled by default to prevent hangs
         is_webapi = api_type == API_TYPE_MODBUS_WEBAPI
         default_update_interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
-        default_alarm_details = self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, not is_webapi)
-        default_alarm_history = self.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, not is_webapi)
+        default_alarm_details = self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, default_enable_alarm_details(is_webapi=is_webapi))
+        default_alarm_history = self.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, default_enable_alarm_history(is_webapi=is_webapi))
 
         # Base schema with model selection and update interval
         schema_dict = {
