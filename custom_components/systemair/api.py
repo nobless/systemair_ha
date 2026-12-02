@@ -40,6 +40,9 @@ _FIRMWARE_TRANSIENT_ERRORS = frozenset({"WRITE TMO", "READ TMO", "RESPONSE TMO",
 MODBUS_DEVICE_BUSY_EXCEPTION = 6
 MODBUS_GATEWAY_TARGET_FAILED_TO_RESPOND = 11
 WEB_API_MAX_REGISTERS_PER_REQUEST = 70
+# Pause between /mread chunks; SAVECONNECT 2.0 gateways answer "MB DISCONNECTED"
+# or time out when large batches arrive back to back.
+WEB_API_INTER_CHUNK_DELAY = 0.25
 
 # Number of consecutive auth failures (rejected /auth/login or post-reauth
 # session-expired) tolerated by the WebAPI client before we surface the error
@@ -126,6 +129,58 @@ def _resolve_profile_defaults(
         alarm_history_blocks if alarm_history_blocks is not None else SAVE_PROFILE.alarm_history_blocks,
         test_register if test_register is not None else SAVE_PROFILE.test_register,
     )
+
+
+def _build_register_chunks(parameters: list[ModbusParameter], max_per_chunk: int) -> tuple[list[list[int]], dict[int, int]]:
+    """
+    Group one-based register addresses into /mread chunks.
+
+    Addresses are de-duplicated and sorted. Both halves of a 32-bit value are
+    kept in the same chunk so they are always read from the same snapshot.
+    Returns the chunks and a map from each paired address to its partner.
+    """
+    partners: dict[int, int] = {}
+    for param in parameters:
+        if param.combine_with_32_bit:
+            partners[param.register] = param.combine_with_32_bit
+            partners[param.combine_with_32_bit] = param.register
+
+    units: list[list[int]] = []
+    seen: set[int] = set()
+    for address in sorted({param.register for param in parameters}):
+        if address in seen:
+            continue
+        unit = [address]
+        seen.add(address)
+        partner = partners.get(address)
+        if partner is not None and partner not in seen:
+            unit.append(partner)
+            seen.add(partner)
+        units.append(unit)
+
+    chunks: list[list[int]] = []
+    current: list[int] = []
+    for unit in units:
+        if current and len(current) + len(unit) > max(max_per_chunk, 2):
+            chunks.append(current)
+            current = []
+        current.extend(unit)
+    if current:
+        chunks.append(current)
+    return chunks, partners
+
+
+def _extract_chunk_data(result: Any, chunk: list[int], partners: dict[int, int]) -> dict[str, Any]:
+    """Return a chunk's values keyed like Modbus TCP data, dropping half-read 32-bit pairs."""
+    data = {str(key): value for key, value in (result or {}).items()}
+    for address in chunk:
+        partner = partners.get(address)
+        if partner is None:
+            continue
+        if str(address - 1) not in data or str(partner - 1) not in data:
+            data.pop(str(address - 1), None)
+            data.pop(str(partner - 1), None)
+    return data
 
 
 class SystemairModbusClient(SystemairClientBase):
@@ -733,21 +788,16 @@ class SystemairWebApiClient(SystemairClientBase):
     async def async_get_data(self, reg: list[ModbusParameter]) -> Any:
         """Read modbus registers."""
         async with self._lock:
-            all_data = {}
+            all_data: dict[str, Any] = {}
+            chunks, partners = _build_register_chunks(reg, self._max_registers_per_request)
 
-            # Split large blocks into smaller chunks to avoid 414 URI Too Long error
-            total_regs = len(reg)
-            chunks_needed = int((total_regs + self._max_registers_per_request - 1) // self._max_registers_per_request)
-
-            for chunk_idx in range(chunks_needed):
-                start_idx = chunk_idx * self._max_registers_per_request
-                end_idx = min(start_idx + self._max_registers_per_request, total_regs)
-                chunk_regs = reg[start_idx:end_idx]
-
-                query_params = ",".join(f"%22{item.register - 1}%22:1" for item in chunk_regs)
+            for chunk_idx, chunk in enumerate(chunks):
+                if chunk_idx:
+                    await asyncio.sleep(WEB_API_INTER_CHUNK_DELAY)
+                query_params = ",".join(f"%22{address - 1}%22:1" for address in chunk)
                 url = f"http://{self._address}/mread?{{{query_params}}}"
                 result = await self._api_wrapper(method="get", url=url, expects_data=True)
-                all_data.update(result)
+                all_data.update(_extract_chunk_data(result, chunk, partners))
 
             return all_data
 
@@ -828,6 +878,8 @@ class SystemairWebApiClient(SystemairClientBase):
         chunks_needed = int((count + self._max_registers_per_request - 1) // self._max_registers_per_request)
 
         for chunk_idx in range(chunks_needed):
+            if chunk_idx:
+                await asyncio.sleep(WEB_API_INTER_CHUNK_DELAY)
             chunk_start = start + (chunk_idx * self._max_registers_per_request)
             chunk_count = min(self._max_registers_per_request, count - (chunk_idx * self._max_registers_per_request))
 
