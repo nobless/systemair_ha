@@ -397,7 +397,7 @@
                 }
             },
             "summer_winter_state": {
-                "name": "Season Mode"
+                "name": "Demand Control Season"
             },
             "supply_airflow": {
                 "name": "Supply Airflow"

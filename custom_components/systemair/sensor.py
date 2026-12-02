@@ -126,7 +126,7 @@ DEFROSTING_STATE_MAP = {
     3: "Secondary air",
     4: "Error",
 }
-SUMMER_WINTER_STATE_MAP = {0: "Summer", 1: "Winter", 2: "Spring/Autumn"}
+SUMMER_WINTER_STATE_MAP = {0: "Summer", 1: "Winter", 2: "Identifying"}
 
 
 def calculate_airflow(max_airflow_m3h: float | None, fan_output_percentage: float | None) -> int | None:
@@ -443,7 +443,7 @@ ENTITY_DESCRIPTIONS = (
         translation_key="summer_winter_state",
         icon="mdi:sun-snowflake",
         device_class=SensorDeviceClass.ENUM,
-        options=["Summer", "Winter", "Spring/Autumn"],
+        options=["Summer", "Winter", "Identifying"],
         registry=parameter_map["REG_SUMMER_WINTER_STATE"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
