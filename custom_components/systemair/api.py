@@ -19,6 +19,7 @@ from .profiles.base import ReadBlock
 from .profiles.save import SAVE_PROFILE
 
 __all__ = [
+    "ModbusConnectFailedError",
     "ModbusConnectionError",
     "SystemairApiClientCommunicationError",
     "SystemairApiClientError",
@@ -54,6 +55,10 @@ READ_BLOCKS_ALARM_HISTORY = list(SAVE_PROFILE.alarm_history_blocks)
 
 class ModbusConnectionError(Exception):
     """Custom exception for connection errors."""
+
+
+class ModbusConnectFailedError(ModbusConnectionError):
+    """The transport could not be opened at all (unit unreachable)."""
 
 
 class SystemairApiClientError(Exception):
@@ -200,7 +205,7 @@ class SystemairModbusClient(SystemairClientBase):
         self._client = AsyncModbusTcpClient(host=self._host, port=self._port, timeout=self._timeout)
         if not await self._client.connect():
             msg = f"Could not connect to VSR unit at {self._host}:{self._port}"
-            raise ModbusConnectionError(msg)
+            raise ModbusConnectFailedError(msg)
         LOGGER.debug("Modbus connection successful.")
 
     async def _close_connection(self) -> None:
@@ -258,6 +263,12 @@ class SystemairModbusClient(SystemairClientBase):
                     await asyncio.sleep(delay)
                 else:
                     self._raise_unrecoverable_modbus_error(result)
+
+            except ModbusConnectFailedError:
+                # The unit is unreachable; retrying here only multiplies the
+                # connect timeout for every queued request.
+                await self._close_connection()
+                raise
 
             except (TimeoutError, ConnectionException, ModbusIOException, ModbusConnectionError) as e:
                 LOGGER.warning("Connection error during %s: %s. Attempting to reconnect...", request_type, e)
@@ -331,9 +342,16 @@ class SystemairModbusClient(SystemairClientBase):
         if enable_alarm_history:
             read_blocks.extend(self.alarm_history_blocks)
 
-        tasks = [self._queue_request("read", address=start - 1, count=count) for start, count in read_blocks]
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        results: list[list[int] | Exception] = []
+        for start, count in read_blocks:
+            try:
+                results.append(await self._queue_request("read", address=start - 1, count=count))
+            except ModbusConnectFailedError as err:
+                # Don't spend a connect timeout on every remaining block.
+                msg = f"Failed to read data from the device: {err}"
+                raise ModbusConnectionError(msg) from err
+            except Exception as err:  # noqa: BLE001 - other blocks may still be readable.
+                results.append(err)
 
         all_registers = {}
         has_successful_read = False
@@ -448,7 +466,7 @@ class SystemairSerialClient(SystemairClientBase):
         result = await self._client.connect()
         if not result:
             msg = f"Failed to connect to Modbus Serial device on {self._port}"
-            raise ModbusConnectionError(msg)
+            raise ModbusConnectFailedError(msg)
 
         LOGGER.info("Modbus Serial connected on %s", self._port)
 
@@ -506,6 +524,12 @@ class SystemairSerialClient(SystemairClientBase):
                     await asyncio.sleep(delay)
                 else:
                     self._raise_unrecoverable_modbus_error(result)
+
+            except ModbusConnectFailedError:
+                # The unit is unreachable; retrying here only multiplies the
+                # connect timeout for every queued request.
+                await self._close_connection()
+                raise
 
             except (TimeoutError, ConnectionException, ModbusIOException, ModbusConnectionError) as e:
                 LOGGER.warning("Connection error during %s: %s. Attempting to reconnect...", request_type, e)
@@ -593,9 +617,16 @@ class SystemairSerialClient(SystemairClientBase):
         if enable_alarm_history:
             read_blocks.extend(self.alarm_history_blocks)
 
-        tasks = [self._queue_request("read", address=start - 1, count=count) for start, count in read_blocks]
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        results: list[list[int] | Exception] = []
+        for start, count in read_blocks:
+            try:
+                results.append(await self._queue_request("read", address=start - 1, count=count))
+            except ModbusConnectFailedError as err:
+                # Don't spend a connect timeout on every remaining block.
+                msg = f"Failed to read data from the device: {err}"
+                raise ModbusConnectionError(msg) from err
+            except Exception as err:  # noqa: BLE001 - other blocks may still be readable.
+                results.append(err)
 
         all_registers = {}
         has_successful_read = False

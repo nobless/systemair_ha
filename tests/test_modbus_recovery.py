@@ -1,6 +1,6 @@
 """Tests for Modbus connection and worker recovery."""
 
-# ruff: noqa: PT009
+# ruff: noqa: PT009, PT027
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from pymodbus.exceptions import ModbusIOException
 
-from custom_components.systemair.api import SystemairModbusClient, SystemairSerialClient
+from custom_components.systemair.api import ModbusConnectionError, SystemairModbusClient, SystemairSerialClient
 
 
 class FakeModbusTransport:
@@ -139,3 +139,32 @@ class SerialConnectionTestTest(unittest.IsolatedAsyncioTestCase):
         client._client = transport  # noqa: SLF001
 
         self.assertFalse(await client.test_connection())
+
+
+class UnreachableUnitTest(unittest.IsolatedAsyncioTestCase):
+    """An unreachable unit fails a refresh quickly instead of retrying every block."""
+
+    async def test_get_all_data_stops_after_first_connect_failure(self) -> None:
+        """Only one connect attempt is made for a whole refresh when the unit is down."""
+        connects = 0
+
+        class UnreachableTransport(FakeModbusTransport):
+            async def connect(self) -> bool:
+                nonlocal connects
+                connects += 1
+                self.connected = False
+                return False
+
+        client = SystemairModbusClient(host="127.0.0.1", port=502, slave_id=1)
+        with (
+            patch("custom_components.systemair.api.AsyncModbusTcpClient", side_effect=lambda **_: UnreachableTransport(None)),
+            patch("custom_components.systemair.api.asyncio.sleep", AsyncMock()),
+        ):
+            await client.start()
+            try:
+                with self.assertRaises(ModbusConnectionError):
+                    await client.get_all_data()
+            finally:
+                await client.stop()
+
+        self.assertEqual(connects, 1)
