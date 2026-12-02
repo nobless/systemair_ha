@@ -842,12 +842,9 @@ class SystemairEnergySensor(SystemairEntity, RestoreSensor):
         if last_sensor_data:
             self._attr_native_value = last_sensor_data.native_value
 
-        if (
-            (last_state := await self.async_get_last_state())
-            and "last_update" in last_state.attributes
-            and last_state.attributes["last_update"] is not None
-        ):
-            self._last_update = dt_util.parse_datetime(last_state.attributes["last_update"])
+        # Integration restarts from the first fresh reading. Restoring the old
+        # timestamp would credit the whole downtime at the current power.
+        self._last_update = None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -857,6 +854,12 @@ class SystemairEnergySensor(SystemairEntity, RestoreSensor):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         now = dt_util.utcnow()
+        if not self.coordinator.last_update_success:
+            # Do not integrate across an outage using the power read afterwards.
+            self._last_update = None
+            self.async_write_ha_state()
+            return
+
         power_w = self._power_sensor.native_value
 
         if power_w is None or self._last_update is None:
