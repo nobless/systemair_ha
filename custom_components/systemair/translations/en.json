@@ -313,6 +313,9 @@
             "extract_air_temperature": {
                 "name": "Extract air temperature"
             },
+            "efficiency_temperature_sensor_eft": {
+                "name": "Efficiency temperature sensor (EFT)"
+            },
             "supply_air_temperature": {
                 "name": "Supply air temperature"
             },

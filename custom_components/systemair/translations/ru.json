@@ -308,6 +308,9 @@
             "extract_air_temperature": {
                 "name": "Температура вытяжного воздуха"
             },
+            "efficiency_temperature_sensor_eft": {
+                "name": "Датчик температуры эффективности (EFT)"
+            },
             "supply_air_temperature": {
                 "name": "Температура приточного воздуха"
             },
