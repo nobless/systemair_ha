@@ -105,3 +105,25 @@ class WebApiTransientFailureTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(data["999"], 9)
         self.assertEqual(coordinator._transient_failures, 1)
+
+
+class OptimisticWriteTest(unittest.IsolatedAsyncioTestCase):
+    """An accepted write shows up before the next poll."""
+
+    async def test_written_value_is_visible_immediately(self) -> None:
+        """The raw written value lands in coordinator data and listeners are notified."""
+        from unittest.mock import AsyncMock, MagicMock  # noqa: PLC0415
+
+        client = FakeWebApiClient()
+        client.write_register = AsyncMock()  # type: ignore[attr-defined]
+        coordinator = _coordinator(client)
+        coordinator.data = {"1": 5}
+        coordinator.async_update_listeners = MagicMock()  # type: ignore[method-assign]
+        coordinator.async_refresh_after_write = AsyncMock()  # type: ignore[method-assign]
+        register = parameter_map["REG_TC_SP"]
+
+        await coordinator.set_modbus_data(register, 21.5)
+
+        self.assertEqual(coordinator.data[str(register.register - 1)], 215)
+        self.assertEqual(coordinator.get_modbus_data(register), 21.5)
+        coordinator.async_update_listeners.assert_called_once()

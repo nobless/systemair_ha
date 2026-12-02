@@ -194,6 +194,18 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         await self.async_request_refresh()
 
+    def _apply_written_values(self, values: dict[int, int]) -> None:
+        """
+        Show an accepted write right away instead of after the next poll.
+
+        Only for register-dict transports; the following refresh replaces the
+        value with the unit's readback.
+        """
+        if self._is_homesolution or not isinstance(self.data, dict):
+            return
+        self.data = {**self.data, **{str(address - 1): value for address, value in values.items()}}
+        self.async_update_listeners()
+
     async def set_modbus_data(self, register: ModbusParameter, value: Any) -> None:
         """Set the data for a Modbus register."""
         if register.boolean:
@@ -209,6 +221,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         try:
             await self.client.write_register(register.register, value_to_write)
+            self._apply_written_values({register.register: value_to_write})
             await self.async_refresh_after_write()
         except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exc:
             # ConfigEntryAuthFailed only starts reauth from a coordinator update;
@@ -224,6 +237,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Set the data for a 32-bit Modbus register."""
         try:
             await self.client.write_registers_32bit(register.register, value)
+            self._apply_written_values({register.register: value & 0xFFFF, register.register + 1: (value >> 16) & 0xFFFF})
             await self.async_refresh_after_write()
         except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exc:
             # ConfigEntryAuthFailed only starts reauth from a coordinator update;
