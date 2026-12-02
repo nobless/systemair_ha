@@ -740,6 +740,8 @@ class SystemairWebApiClient(SystemairClientBase):
         self._authenticated = False
         self._defer_auth_errors = defer_auth_errors
         self._consecutive_auth_failures = 0
+        # Error from the last targeted poll when only some chunks failed.
+        self.last_read_error: Exception | None = None
         self.read_blocks = SAVE_PROFILE.read_blocks
         self.alarm_detail_blocks = SAVE_PROFILE.alarm_detail_blocks
         self.alarm_history_blocks = SAVE_PROFILE.alarm_history_blocks
@@ -789,6 +791,9 @@ class SystemairWebApiClient(SystemairClientBase):
         """Read modbus registers."""
         async with self._lock:
             all_data: dict[str, Any] = {}
+            errors: list[SystemairApiClientError] = []
+            succeeded = 0
+            self.last_read_error = None
             chunks, partners = _build_register_chunks(reg, self._max_registers_per_request)
 
             for chunk_idx, chunk in enumerate(chunks):
@@ -796,9 +801,23 @@ class SystemairWebApiClient(SystemairClientBase):
                     await asyncio.sleep(WEB_API_INTER_CHUNK_DELAY)
                 query_params = ",".join(f"%22{address - 1}%22:1" for address in chunk)
                 url = f"http://{self._address}/mread?{{{query_params}}}"
-                result = await self._api_wrapper(method="get", url=url, expects_data=True)
+                try:
+                    result = await self._api_wrapper(method="get", url=url, expects_data=True)
+                except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError):
+                    raise
+                except SystemairApiClientError as err:
+                    # Keep the chunks that did answer; the coordinator decides how
+                    # long values from failed chunks may stay cached.
+                    LOGGER.warning("WebAPI chunk starting at register %s failed: %s", chunk[0], err)
+                    errors.append(err)
+                    continue
+                succeeded += 1
                 all_data.update(_extract_chunk_data(result, chunk, partners))
 
+            if chunks and not succeeded:
+                msg = f"Failed to read any WebAPI chunk: {errors[-1]}"
+                raise ModbusConnectionError(msg) from errors[-1]
+            self.last_read_error = errors[-1] if errors else None
             return all_data
 
     async def async_set_data(self, registry: ModbusParameter, value: int) -> Any:
