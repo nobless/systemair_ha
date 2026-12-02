@@ -325,7 +325,7 @@ class SystemairModbusClient(SystemairClientBase):
     async def write_registers_32bit(self, address_1based: int, value: int) -> None:
         """Queue a write request for a 32-bit value across two registers."""
         low_word = value & 0xFFFF
-        high_word = value >> 16
+        high_word = (value >> 16) & 0xFFFF
         values = [low_word, high_word]
         await self._queue_request("write_multiple", address=address_1based - 1, values=values)
 
