@@ -204,10 +204,14 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self.client.write_register(register.register, value_to_write)
             await self.async_refresh_after_write()
         except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exc:
-            raise ConfigEntryAuthFailed(str(exc)) from exc
+            # ConfigEntryAuthFailed only starts reauth from a coordinator update;
+            # from a service call start it explicitly and report a normal error.
+            self.config_entry.async_start_reauth(self.hass)
+            msg = f"Authentication failed while writing register {register.register}: {exc}"
+            raise HomeAssistantError(msg) from exc
         except (ModbusConnectionError, SystemairApiClientError) as exc:
             msg = f"Failed to write to register {register.register}: {exc}"
-            raise UpdateFailed(msg) from exc
+            raise HomeAssistantError(msg) from exc
 
     async def async_set_modbus_data_32bit(self, register: ModbusParameter, value: int) -> None:
         """Set the data for a 32-bit Modbus register."""
@@ -215,10 +219,14 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self.client.write_registers_32bit(register.register, value)
             await self.async_refresh_after_write()
         except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exc:
-            raise ConfigEntryAuthFailed(str(exc)) from exc
+            # ConfigEntryAuthFailed only starts reauth from a coordinator update;
+            # from a service call start it explicitly and report a normal error.
+            self.config_entry.async_start_reauth(self.hass)
+            msg = f"Authentication failed while writing register {register.register}: {exc}"
+            raise HomeAssistantError(msg) from exc
         except (ModbusConnectionError, SystemairApiClientError) as exc:
             msg = f"Failed to write to 32-bit register starting at {register.register}: {exc}"
-            raise UpdateFailed(msg) from exc
+            raise HomeAssistantError(msg) from exc
 
     def async_set_updated_data_from_ws(self) -> None:
         """Update data from WebSocket callback."""
