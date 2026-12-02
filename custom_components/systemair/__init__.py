@@ -12,6 +12,7 @@ from homeassistant.const import (
     CONF_USERNAME,
     Platform,
 )
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
 
@@ -41,6 +42,7 @@ from .coordinator import SystemairDataUpdateCoordinator
 from .data import SystemairConfigEntry, SystemairData
 from .homesolution import SystemairHomeSolutionClient
 from .profiles import get_device_profile
+from .systemair_api.utils.exceptions import SystemairError
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -116,7 +118,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
             password=entry.data[CONF_PASSWORD],
             device_id=entry.data[CONF_DEVICE_ID],
         )
-        await client.start()
+        try:
+            await client.start()
+        except (SystemairError, OSError) as err:
+            # The authenticator wraps network failures in AuthenticationError, so a
+            # cloud outage at boot cannot be told apart from bad credentials here.
+            # Retry setup instead of failing permanently; persistent auth problems
+            # still surface through the coordinator's reauth threshold.
+            await client.stop()
+            msg = f"Unable to connect to Systemair HomeSolution: {err}"
+            raise ConfigEntryNotReady(msg) from err
     else:
         # Default to Modbus TCP
         client = SystemairModbusClient(
