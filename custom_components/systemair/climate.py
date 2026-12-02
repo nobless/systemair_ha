@@ -65,6 +65,14 @@ PRESET_MODE_TO_VALUE_MAP = {
 
 VALUE_TO_PRESET_MODE_MAP = {value - 1: key for key, value in PRESET_MODE_TO_VALUE_MAP.items()}
 
+# REG_TC_CONTROL_MODE: 0 - Supply air, 1 - Room air, 2 - Extract air.
+# Sensors are tried in order; supply air is the fallback when none has a value.
+TEMPERATURE_CONTROL_MODE_SENSORS: dict[int, tuple[str, ...]] = {
+    0: ("REG_SENSOR_SAT",),
+    1: ("REG_SENSOR_RAT",),
+    2: ("REG_SENSOR_PDM_EAT_VALUE", "REG_SENSOR_EAT"),
+}
+
 FAN_MODE_TO_VALUE_MAP = {
     FAN_OFF: 0,
     FAN_LOW: 2,
@@ -250,8 +258,16 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
         return self.coordinator.get_modbus_data(parameter_map["REG_SENSOR_RHS_PDM"])
 
     @property
-    def current_temperature(self) -> float:
-        """Return the current temperature."""
+    def current_temperature(self) -> float | None:
+        """Return the temperature the unit is controlling to (per REG_TC_CONTROL_MODE)."""
+        control_mode = self.coordinator.get_modbus_data(parameter_map["REG_TC_CONTROL_MODE"])
+        try:
+            sensors = TEMPERATURE_CONTROL_MODE_SENSORS.get(int(control_mode), ()) if control_mode is not None else ()
+        except (TypeError, ValueError):
+            sensors = ()
+        for short in sensors:
+            if (value := self.coordinator.get_modbus_data(parameter_map[short])) is not None:
+                return value
         return self.coordinator.get_modbus_data(parameter_map["REG_SENSOR_SAT"])
 
     @property
