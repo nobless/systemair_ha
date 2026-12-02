@@ -307,8 +307,14 @@
             "outside_air_temperature": {
                 "name": "Outside air temperature"
             },
+            "room_air_temperature": {
+                "name": "Room air temperature"
+            },
             "extract_air_temperature": {
                 "name": "Extract air temperature"
+            },
+            "efficiency_temperature_sensor_eft": {
+                "name": "Efficiency temperature sensor (EFT)"
             },
             "supply_air_temperature": {
                 "name": "Supply air temperature"
@@ -397,7 +403,7 @@
                 }
             },
             "summer_winter_state": {
-                "name": "Season Mode"
+                "name": "Demand Control Season"
             },
             "supply_airflow": {
                 "name": "Supply Airflow"

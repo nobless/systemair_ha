@@ -19,6 +19,7 @@ from .profiles.base import ReadBlock
 from .profiles.save import SAVE_PROFILE
 
 __all__ = [
+    "ModbusConnectFailedError",
     "ModbusConnectionError",
     "SystemairApiClientCommunicationError",
     "SystemairApiClientError",
@@ -39,6 +40,9 @@ _FIRMWARE_TRANSIENT_ERRORS = frozenset({"WRITE TMO", "READ TMO", "RESPONSE TMO",
 MODBUS_DEVICE_BUSY_EXCEPTION = 6
 MODBUS_GATEWAY_TARGET_FAILED_TO_RESPOND = 11
 WEB_API_MAX_REGISTERS_PER_REQUEST = 70
+# Pause between /mread chunks; SAVECONNECT 2.0 gateways answer "MB DISCONNECTED"
+# or time out when large batches arrive back to back.
+WEB_API_INTER_CHUNK_DELAY = 0.25
 
 # Number of consecutive auth failures (rejected /auth/login or post-reauth
 # session-expired) tolerated by the WebAPI client before we surface the error
@@ -54,6 +58,10 @@ READ_BLOCKS_ALARM_HISTORY = list(SAVE_PROFILE.alarm_history_blocks)
 
 class ModbusConnectionError(Exception):
     """Custom exception for connection errors."""
+
+
+class ModbusConnectFailedError(ModbusConnectionError):
+    """The transport could not be opened at all (unit unreachable)."""
 
 
 class SystemairApiClientError(Exception):
@@ -121,6 +129,58 @@ def _resolve_profile_defaults(
         alarm_history_blocks if alarm_history_blocks is not None else SAVE_PROFILE.alarm_history_blocks,
         test_register if test_register is not None else SAVE_PROFILE.test_register,
     )
+
+
+def _build_register_chunks(parameters: list[ModbusParameter], max_per_chunk: int) -> tuple[list[list[int]], dict[int, int]]:
+    """
+    Group one-based register addresses into /mread chunks.
+
+    Addresses are de-duplicated and sorted. Both halves of a 32-bit value are
+    kept in the same chunk so they are always read from the same snapshot.
+    Returns the chunks and a map from each paired address to its partner.
+    """
+    partners: dict[int, int] = {}
+    for param in parameters:
+        if param.combine_with_32_bit:
+            partners[param.register] = param.combine_with_32_bit
+            partners[param.combine_with_32_bit] = param.register
+
+    units: list[list[int]] = []
+    seen: set[int] = set()
+    for address in sorted({param.register for param in parameters}):
+        if address in seen:
+            continue
+        unit = [address]
+        seen.add(address)
+        partner = partners.get(address)
+        if partner is not None and partner not in seen:
+            unit.append(partner)
+            seen.add(partner)
+        units.append(unit)
+
+    chunks: list[list[int]] = []
+    current: list[int] = []
+    for unit in units:
+        if current and len(current) + len(unit) > max(max_per_chunk, 2):
+            chunks.append(current)
+            current = []
+        current.extend(unit)
+    if current:
+        chunks.append(current)
+    return chunks, partners
+
+
+def _extract_chunk_data(result: Any, chunk: list[int], partners: dict[int, int]) -> dict[str, Any]:
+    """Return a chunk's values keyed like Modbus TCP data, dropping half-read 32-bit pairs."""
+    data = {str(key): value for key, value in (result or {}).items()}
+    for address in chunk:
+        partner = partners.get(address)
+        if partner is None:
+            continue
+        if str(address - 1) not in data or str(partner - 1) not in data:
+            data.pop(str(address - 1), None)
+            data.pop(str(partner - 1), None)
+    return data
 
 
 class SystemairModbusClient(SystemairClientBase):
@@ -200,7 +260,7 @@ class SystemairModbusClient(SystemairClientBase):
         self._client = AsyncModbusTcpClient(host=self._host, port=self._port, timeout=self._timeout)
         if not await self._client.connect():
             msg = f"Could not connect to VSR unit at {self._host}:{self._port}"
-            raise ModbusConnectionError(msg)
+            raise ModbusConnectFailedError(msg)
         LOGGER.debug("Modbus connection successful.")
 
     async def _close_connection(self) -> None:
@@ -259,6 +319,12 @@ class SystemairModbusClient(SystemairClientBase):
                 else:
                     self._raise_unrecoverable_modbus_error(result)
 
+            except ModbusConnectFailedError:
+                # The unit is unreachable; retrying here only multiplies the
+                # connect timeout for every queued request.
+                await self._close_connection()
+                raise
+
             except (TimeoutError, ConnectionException, ModbusIOException, ModbusConnectionError) as e:
                 LOGGER.warning("Connection error during %s: %s. Attempting to reconnect...", request_type, e)
                 await self._close_connection()
@@ -278,10 +344,15 @@ class SystemairModbusClient(SystemairClientBase):
                 request_type, address, future, kwargs = await self._request_queue.get()
 
                 try:
+                    if future.done():
+                        # The caller gave up (e.g. its task was cancelled) before we got to it.
+                        continue
                     result = await self._execute_request(request_type, address, **kwargs)
-                    future.set_result(result)
+                    if not future.done():
+                        future.set_result(result)
                 except Exception as e:  # noqa: BLE001
-                    future.set_exception(e)
+                    if not future.done():
+                        future.set_exception(e)
                 finally:
                     self._request_queue.task_done()
             except asyncio.CancelledError:
@@ -309,7 +380,7 @@ class SystemairModbusClient(SystemairClientBase):
     async def write_registers_32bit(self, address_1based: int, value: int) -> None:
         """Queue a write request for a 32-bit value across two registers."""
         low_word = value & 0xFFFF
-        high_word = value >> 16
+        high_word = (value >> 16) & 0xFFFF
         values = [low_word, high_word]
         await self._queue_request("write_multiple", address=address_1based - 1, values=values)
 
@@ -326,9 +397,16 @@ class SystemairModbusClient(SystemairClientBase):
         if enable_alarm_history:
             read_blocks.extend(self.alarm_history_blocks)
 
-        tasks = [self._queue_request("read", address=start - 1, count=count) for start, count in read_blocks]
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        results: list[list[int] | Exception] = []
+        for start, count in read_blocks:
+            try:
+                results.append(await self._queue_request("read", address=start - 1, count=count))
+            except ModbusConnectFailedError as err:
+                # Don't spend a connect timeout on every remaining block.
+                msg = f"Failed to read data from the device: {err}"
+                raise ModbusConnectionError(msg) from err
+            except Exception as err:  # noqa: BLE001 - other blocks may still be readable.
+                results.append(err)
 
         all_registers = {}
         has_successful_read = False
@@ -443,7 +521,7 @@ class SystemairSerialClient(SystemairClientBase):
         result = await self._client.connect()
         if not result:
             msg = f"Failed to connect to Modbus Serial device on {self._port}"
-            raise ModbusConnectionError(msg)
+            raise ModbusConnectFailedError(msg)
 
         LOGGER.info("Modbus Serial connected on %s", self._port)
 
@@ -502,6 +580,12 @@ class SystemairSerialClient(SystemairClientBase):
                 else:
                     self._raise_unrecoverable_modbus_error(result)
 
+            except ModbusConnectFailedError:
+                # The unit is unreachable; retrying here only multiplies the
+                # connect timeout for every queued request.
+                await self._close_connection()
+                raise
+
             except (TimeoutError, ConnectionException, ModbusIOException, ModbusConnectionError) as e:
                 LOGGER.warning("Connection error during %s: %s. Attempting to reconnect...", request_type, e)
                 await self._close_connection()
@@ -521,10 +605,15 @@ class SystemairSerialClient(SystemairClientBase):
                 request_type, address, future, kwargs = await self._request_queue.get()
 
                 try:
+                    if future.done():
+                        # The caller gave up (e.g. its task was cancelled) before we got to it.
+                        continue
                     result = await self._execute_request(request_type, address, **kwargs)
-                    future.set_result(result)
+                    if not future.done():
+                        future.set_result(result)
                 except Exception as e:  # noqa: BLE001
-                    future.set_exception(e)
+                    if not future.done():
+                        future.set_exception(e)
                 finally:
                     self._request_queue.task_done()
             except asyncio.CancelledError:
@@ -563,7 +652,7 @@ class SystemairSerialClient(SystemairClientBase):
             # Try to read a single register to verify communication
             result = await self._client.read_holding_registers(address=self.test_register - 1, count=1, device_id=self._slave_id)
             return not result.isError()
-        except (ModbusConnectionError, ConnectionException) as e:
+        except (ModbusConnectionError, ConnectionException, ModbusIOException) as e:
             LOGGER.error("Serial connection test failed: %s", e)
             return False
         except OSError as e:
@@ -583,9 +672,16 @@ class SystemairSerialClient(SystemairClientBase):
         if enable_alarm_history:
             read_blocks.extend(self.alarm_history_blocks)
 
-        tasks = [self._queue_request("read", address=start - 1, count=count) for start, count in read_blocks]
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        results: list[list[int] | Exception] = []
+        for start, count in read_blocks:
+            try:
+                results.append(await self._queue_request("read", address=start - 1, count=count))
+            except ModbusConnectFailedError as err:
+                # Don't spend a connect timeout on every remaining block.
+                msg = f"Failed to read data from the device: {err}"
+                raise ModbusConnectionError(msg) from err
+            except Exception as err:  # noqa: BLE001 - other blocks may still be readable.
+                results.append(err)
 
         all_registers = {}
         has_successful_read = False
@@ -644,6 +740,8 @@ class SystemairWebApiClient(SystemairClientBase):
         self._authenticated = False
         self._defer_auth_errors = defer_auth_errors
         self._consecutive_auth_failures = 0
+        # Error from the last targeted poll when only some chunks failed.
+        self.last_read_error: Exception | None = None
         self.read_blocks = SAVE_PROFILE.read_blocks
         self.alarm_detail_blocks = SAVE_PROFILE.alarm_detail_blocks
         self.alarm_history_blocks = SAVE_PROFILE.alarm_history_blocks
@@ -692,22 +790,34 @@ class SystemairWebApiClient(SystemairClientBase):
     async def async_get_data(self, reg: list[ModbusParameter]) -> Any:
         """Read modbus registers."""
         async with self._lock:
-            all_data = {}
+            all_data: dict[str, Any] = {}
+            errors: list[SystemairApiClientError] = []
+            succeeded = 0
+            self.last_read_error = None
+            chunks, partners = _build_register_chunks(reg, self._max_registers_per_request)
 
-            # Split large blocks into smaller chunks to avoid 414 URI Too Long error
-            total_regs = len(reg)
-            chunks_needed = int((total_regs + self._max_registers_per_request - 1) // self._max_registers_per_request)
-
-            for chunk_idx in range(chunks_needed):
-                start_idx = chunk_idx * self._max_registers_per_request
-                end_idx = min(start_idx + self._max_registers_per_request, total_regs)
-                chunk_regs = reg[start_idx:end_idx]
-
-                query_params = ",".join(f"%22{item.register - 1}%22:1" for item in chunk_regs)
+            for chunk_idx, chunk in enumerate(chunks):
+                if chunk_idx:
+                    await asyncio.sleep(WEB_API_INTER_CHUNK_DELAY)
+                query_params = ",".join(f"%22{address - 1}%22:1" for address in chunk)
                 url = f"http://{self._address}/mread?{{{query_params}}}"
-                result = await self._api_wrapper(method="get", url=url, expects_data=True)
-                all_data.update(result)
+                try:
+                    result = await self._api_wrapper(method="get", url=url, expects_data=True)
+                except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError):
+                    raise
+                except SystemairApiClientError as err:
+                    # Keep the chunks that did answer; the coordinator decides how
+                    # long values from failed chunks may stay cached.
+                    LOGGER.warning("WebAPI chunk starting at register %s failed: %s", chunk[0], err)
+                    errors.append(err)
+                    continue
+                succeeded += 1
+                all_data.update(_extract_chunk_data(result, chunk, partners))
 
+            if chunks and not succeeded:
+                msg = f"Failed to read any WebAPI chunk: {errors[-1]}"
+                raise ModbusConnectionError(msg) from errors[-1]
+            self.last_read_error = errors[-1] if errors else None
             return all_data
 
     async def async_set_data(self, registry: ModbusParameter, value: int) -> Any:
@@ -787,6 +897,8 @@ class SystemairWebApiClient(SystemairClientBase):
         chunks_needed = int((count + self._max_registers_per_request - 1) // self._max_registers_per_request)
 
         for chunk_idx in range(chunks_needed):
+            if chunk_idx:
+                await asyncio.sleep(WEB_API_INTER_CHUNK_DELAY)
             chunk_start = start + (chunk_idx * self._max_registers_per_request)
             chunk_count = min(self._max_registers_per_request, count - (chunk_idx * self._max_registers_per_request))
 
@@ -935,14 +1047,16 @@ class SystemairWebApiClient(SystemairClientBase):
             await asyncio.sleep(1)
             return None
 
-        if stripped == "ERROR":
+        if stripped == "ERROR" and self._password is not None:
             # Generic firmware error; on session-gated endpoints this is also
             # the response we get when the IP is no longer authenticated, so
             # let _api_wrapper try a forced re-auth before giving up.
             msg_0 = "Device returned ERROR"
             raise _SessionExpiredError(msg_0)
 
-        if stripped in _FIRMWARE_TRANSIENT_ERRORS:
+        if stripped == "ERROR" or stripped in _FIRMWARE_TRANSIENT_ERRORS:
+            # Without a password there is no session to expire, so ERROR is
+            # just a generic firmware failure, not an auth problem.
             LOGGER.debug("Received firmware transient error '%s', retrying...", stripped)
             if not retry:
                 msg = stripped
@@ -963,7 +1077,7 @@ class SystemairWebApiClient(SystemairClientBase):
             await asyncio.sleep(1)
             return None
 
-        if expects_data and isinstance(payload, dict) and not payload:
+        if expects_data and isinstance(payload, dict) and not payload and self._password is not None:
             # The caller asked for register data but the server returned `{}`.
             # That's how the firmware responds to /mread when the source IP is
             # not authenticated.
@@ -1038,7 +1152,7 @@ class SystemairWebApiClient(SystemairClientBase):
             except TimeoutError as exception:
                 if attempt < max_retries - 1:
                     delay = base_delay * (2**attempt)
-                    LOGGER.warning(
+                    LOGGER.debug(
                         "Timeout on attempt %d/%d: %s. Retrying in %.2fs...",
                         attempt + 1,
                         max_retries,
@@ -1053,7 +1167,7 @@ class SystemairWebApiClient(SystemairClientBase):
             except (aiohttp.ClientError, socket.gaierror) as exception:
                 if attempt < max_retries - 1:
                     delay = base_delay * (2**attempt)
-                    LOGGER.warning(
+                    LOGGER.debug(
                         "Connection error on attempt %d/%d: %s. Retrying in %.2fs...",
                         attempt + 1,
                         max_retries,
@@ -1069,7 +1183,7 @@ class SystemairWebApiClient(SystemairClientBase):
                 # Retry communication errors (MB DISCONNECTED, empty response, invalid JSON)
                 if attempt < max_retries - 1:
                     delay = base_delay * (2**attempt)
-                    LOGGER.warning(
+                    LOGGER.debug(
                         "Communication error on attempt %d/%d. Retrying in %.2fs...",
                         attempt + 1,
                         max_retries,

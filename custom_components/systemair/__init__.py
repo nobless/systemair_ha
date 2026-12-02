@@ -12,6 +12,7 @@ from homeassistant.const import (
     CONF_USERNAME,
     Platform,
 )
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
 
@@ -41,6 +42,7 @@ from .coordinator import SystemairDataUpdateCoordinator
 from .data import SystemairConfigEntry, SystemairData
 from .homesolution import SystemairHomeSolutionClient
 from .profiles import get_device_profile
+from .systemair_api.utils.exceptions import SystemairError
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -116,7 +118,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
             password=entry.data[CONF_PASSWORD],
             device_id=entry.data[CONF_DEVICE_ID],
         )
-        await client.start()
+        try:
+            await client.start()
+        except (SystemairError, OSError) as err:
+            # The authenticator wraps network failures in AuthenticationError, so a
+            # cloud outage at boot cannot be told apart from bad credentials here.
+            # Retry setup instead of failing permanently; persistent auth problems
+            # still surface through the coordinator's reauth threshold.
+            await client.stop()
+            msg = f"Unable to connect to Systemair HomeSolution: {err}"
+            raise ConfigEntryNotReady(msg) from err
     else:
         # Default to Modbus TCP
         client = SystemairModbusClient(
@@ -157,8 +168,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
     elif api_type == API_TYPE_HOMESOLUTION:
         coordinator.async_set_updated_data(client.unit)
     else:
-        # For Modbus TCP, just start normal updates
-        pass
+        # Modbus TCP / Serial: fetch data before platforms are set up so entities
+        # (and the climate HVAC mode list) are built from real register values,
+        # and raise ConfigEntryNotReady when the unit is unreachable.
+        try:
+            await coordinator.async_config_entry_first_refresh()
+        except Exception:
+            await client.stop()
+            raise
+
+    # Keep the title in sync with the model chosen in options. Done before the
+    # update listener is registered so it doesn't trigger another reload.
+    if (options_model := entry.options.get(CONF_MODEL)) and entry.title != options_model:
+        hass.config_entries.async_update_entry(entry, title=options_model)
 
     entry.async_on_unload(entry.add_update_listener(async_options_update_listener))
 

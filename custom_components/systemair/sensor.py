@@ -13,7 +13,6 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
-    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
@@ -33,6 +32,7 @@ from .const import (
     DEFAULT_ENABLE_ALARM_HISTORY,
     DEFAULT_FAN_POWER_EXPONENT,
     DEFAULT_FAN_POWER_FACTOR,
+    UNIT_PARTS_PER_MILLION,
     resolve_model_specs,
 )
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
@@ -126,7 +126,7 @@ DEFROSTING_STATE_MAP = {
     3: "Secondary air",
     4: "Error",
 }
-SUMMER_WINTER_STATE_MAP = {0: "Summer", 1: "Winter", 2: "Spring/Autumn"}
+SUMMER_WINTER_STATE_MAP = {0: "Summer", 1: "Winter", 2: "Identifying"}
 
 
 def calculate_airflow(max_airflow_m3h: float | None, fan_output_percentage: float | None) -> int | None:
@@ -257,11 +257,27 @@ ENTITY_DESCRIPTIONS = (
         registry=parameter_map["REG_SENSOR_OAT"],
     ),
     SystemairSensorEntityDescription(
+        key="room_air_temperature",
+        translation_key="room_air_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        # Only units with a room sensor (or room-air control) report a real value.
+        entity_registry_enabled_default=False,
+        registry=parameter_map["REG_SENSOR_RAT"],
+    ),
+    SystemairSensorEntityDescription(
         key="extract_air_temperature",
         translation_key="extract_air_temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         registry=parameter_map["REG_SENSOR_PDM_EAT_VALUE"],
+    ),
+    SystemairSensorEntityDescription(
+        key="efficiency_temperature_sensor_eft",
+        translation_key="efficiency_temperature_sensor_eft",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        registry=parameter_map["REG_SENSOR_EFT"],
     ),
     SystemairSensorEntityDescription(
         key="supply_air_temperature",
@@ -288,7 +304,7 @@ ENTITY_DESCRIPTIONS = (
         key="co2_level",
         translation_key="co2_level",
         device_class=SensorDeviceClass.CO2,
-        native_unit_of_measurement=CONCENTRATION_PARTS_PER_MILLION,
+        native_unit_of_measurement=UNIT_PARTS_PER_MILLION,
         state_class=SensorStateClass.MEASUREMENT,
         registry=parameter_map["REG_DEMC_CO2_HIGHEST"],
     ),
@@ -443,7 +459,7 @@ ENTITY_DESCRIPTIONS = (
         translation_key="summer_winter_state",
         icon="mdi:sun-snowflake",
         device_class=SensorDeviceClass.ENUM,
-        options=["Summer", "Winter", "Spring/Autumn"],
+        options=["Summer", "Winter", "Identifying"],
         registry=parameter_map["REG_SUMMER_WINTER_STATE"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -842,12 +858,9 @@ class SystemairEnergySensor(SystemairEntity, RestoreSensor):
         if last_sensor_data:
             self._attr_native_value = last_sensor_data.native_value
 
-        if (
-            (last_state := await self.async_get_last_state())
-            and "last_update" in last_state.attributes
-            and last_state.attributes["last_update"] is not None
-        ):
-            self._last_update = dt_util.parse_datetime(last_state.attributes["last_update"])
+        # Integration restarts from the first fresh reading. Restoring the old
+        # timestamp would credit the whole downtime at the current power.
+        self._last_update = None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -857,6 +870,12 @@ class SystemairEnergySensor(SystemairEntity, RestoreSensor):
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         now = dt_util.utcnow()
+        if not self.coordinator.last_update_success:
+            # Do not integrate across an outage using the power read afterwards.
+            self._last_update = None
+            self.async_write_ha_state()
+            return
+
         power_w = self._power_sensor.native_value
 
         if power_w is None or self._last_update is None:

@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+import certifi
 import websocket
 from websocket import WebSocket, WebSocketApp
 
@@ -143,7 +144,7 @@ class SystemairWebSocket:
         self.thread = threading.Thread(
             target=self.ws.run_forever,
             kwargs={
-                "sslopt": {"cert_reqs": ssl.CERT_NONE},
+                "sslopt": {"cert_reqs": ssl.CERT_REQUIRED, "ca_certs": certifi.where()},
                 "reconnect": WEBSOCKET_RECONNECT_DELAY,
                 "ping_interval": WEBSOCKET_PING_INTERVAL,
                 "ping_timeout": WEBSOCKET_PING_TIMEOUT,

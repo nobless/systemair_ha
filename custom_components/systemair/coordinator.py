@@ -20,20 +20,24 @@ from .api import (
 from .const import (
     CONF_ENABLE_ALARM_DETAILS,
     CONF_ENABLE_ALARM_HISTORY,
-    DEFAULT_ENABLE_ALARM_DETAILS,
-    DEFAULT_ENABLE_ALARM_HISTORY,
     DOMAIN,
     LOGGER,
+    default_enable_alarm_details,
+    default_enable_alarm_history,
 )
 from .homesolution import SystemairHomeSolutionClient
 from .homesolution_mapping import resolve_homesolution_value
-from .modbus import IntegerType, parameter_map
+from .modbus import IntegerType, ModbusParameter, RegisterType, parameter_map
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .data import SystemairConfigEntry
-    from .modbus import ModbusParameter
+
+
+# Consecutive failed WebAPI polls served from the last known data before the
+# coordinator reports the update as failed.
+TRANSIENT_FAILURE_THRESHOLD = 3
 
 
 class InvalidBooleanValueError(HomeAssistantError):
@@ -46,6 +50,8 @@ class InvalidBooleanValueError(HomeAssistantError):
 
 class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Class to manage fetching data from the API."""
+
+    _transient_failures = 0
 
     config_entry: SystemairConfigEntry
 
@@ -141,12 +147,31 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return whether optional cloud entities can be filtered safely."""
         return self._is_homesolution and self.client.capabilities_discovered
 
+    def _register_raw_address(self, address_1based: int) -> None:
+        """Make sure a raw register address is polled by the WebAPI transport."""
+        if not self._is_webapi or any(param.register == address_1based for param in self.modbus_parameters):
+            return
+        self.modbus_parameters.append(
+            ModbusParameter(
+                register=address_1based,
+                sig=IntegerType.UINT,
+                reg_type=RegisterType.Holding,
+                short=f"RAW_{address_1based}",
+                description=f"Raw register {address_1based}",
+            )
+        )
+
     def get_raw_register(self, address_1based: int) -> Any | None:
         """Read an unscaled SAVE register address from the active transport."""
+        if self._is_homesolution:
+            if self.data is None:
+                return None
+            if not isinstance(self.data, dict):
+                return self.data.get_raw_modbus_register(address_1based)
+            return self.data.get(str(address_1based - 1))
+        self._register_raw_address(address_1based)
         if self.data is None:
             return None
-        if self._is_homesolution and not isinstance(self.data, dict):
-            return self.data.get_raw_modbus_register(address_1based)
         return self.data.get(str(address_1based - 1))
 
     def has_raw_register(self, address_1based: int) -> bool:
@@ -169,6 +194,18 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         await self.async_request_refresh()
 
+    def _apply_written_values(self, values: dict[int, int]) -> None:
+        """
+        Show an accepted write right away instead of after the next poll.
+
+        Only for register-dict transports; the following refresh replaces the
+        value with the unit's readback.
+        """
+        if self._is_homesolution or not isinstance(self.data, dict):
+            return
+        self.data = {**self.data, **{str(address - 1): value for address, value in values.items()}}
+        self.async_update_listeners()
+
     async def set_modbus_data(self, register: ModbusParameter, value: Any) -> None:
         """Set the data for a Modbus register."""
         if register.boolean:
@@ -184,23 +221,33 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         try:
             await self.client.write_register(register.register, value_to_write)
+            self._apply_written_values({register.register: value_to_write})
             await self.async_refresh_after_write()
         except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exc:
-            raise ConfigEntryAuthFailed(str(exc)) from exc
+            # ConfigEntryAuthFailed only starts reauth from a coordinator update;
+            # from a service call start it explicitly and report a normal error.
+            self.config_entry.async_start_reauth(self.hass)
+            msg = f"Authentication failed while writing register {register.register}: {exc}"
+            raise HomeAssistantError(msg) from exc
         except (ModbusConnectionError, SystemairApiClientError) as exc:
             msg = f"Failed to write to register {register.register}: {exc}"
-            raise UpdateFailed(msg) from exc
+            raise HomeAssistantError(msg) from exc
 
     async def async_set_modbus_data_32bit(self, register: ModbusParameter, value: int) -> None:
         """Set the data for a 32-bit Modbus register."""
         try:
             await self.client.write_registers_32bit(register.register, value)
+            self._apply_written_values({register.register: value & 0xFFFF, register.register + 1: (value >> 16) & 0xFFFF})
             await self.async_refresh_after_write()
         except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exc:
-            raise ConfigEntryAuthFailed(str(exc)) from exc
+            # ConfigEntryAuthFailed only starts reauth from a coordinator update;
+            # from a service call start it explicitly and report a normal error.
+            self.config_entry.async_start_reauth(self.hass)
+            msg = f"Authentication failed while writing register {register.register}: {exc}"
+            raise HomeAssistantError(msg) from exc
         except (ModbusConnectionError, SystemairApiClientError) as exc:
             msg = f"Failed to write to 32-bit register starting at {register.register}: {exc}"
-            raise UpdateFailed(msg) from exc
+            raise HomeAssistantError(msg) from exc
 
     def async_set_updated_data_from_ws(self) -> None:
         """Update data from WebSocket callback."""
@@ -232,15 +279,63 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except SystemairApiClientError as exception:
             LOGGER.error("Failed to setup WebAPI: %s", exception)
 
+    async def _async_update_webapi_data(self, *, enable_alarm_details: bool, enable_alarm_history: bool) -> dict[str, Any]:
+        """
+        Poll the WebAPI, riding out short gateway hiccups.
+
+        SAVECONNECT 2.0 gateways regularly drop single requests. Up to
+        TRANSIENT_FAILURE_THRESHOLD consecutive failed (or partially failed)
+        polls keep the last known values; after that the update fails so
+        entities go unavailable instead of silently showing stale data.
+        """
+        partial_error: Exception | None = None
+        try:
+            # The first refresh reads every block so all entities have data
+            # immediately; later polls only read registers entities asked for.
+            if self.modbus_parameters and self.data is not None:
+                new_data = await self.client.async_get_data(self.modbus_parameters)
+                partial_error = getattr(self.client, "last_read_error", None)
+            else:
+                new_data = await self.client.get_all_data(
+                    enable_alarm_details=enable_alarm_details,
+                    enable_alarm_history=enable_alarm_history,
+                )
+        except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError):
+            raise
+        except (ModbusConnectionError, SystemairApiClientError) as err:
+            return self._transient_failure(err)
+
+        merged = {**self.data, **new_data} if self.data else new_data
+        if partial_error is not None:
+            self._transient_failure(partial_error)
+            return merged
+        self._transient_failures = 0
+        return merged
+
+    def _transient_failure(self, err: Exception) -> dict[str, Any]:
+        """Count a failed WebAPI poll and return cached data while within tolerance."""
+        self._transient_failures += 1
+        if self.data is None or self._transient_failures > TRANSIENT_FAILURE_THRESHOLD:
+            raise UpdateFailed(err) from err
+        LOGGER.debug(
+            "WebAPI poll failed (%d/%d), keeping last known values: %s",
+            self._transient_failures,
+            TRANSIENT_FAILURE_THRESHOLD,
+            err,
+        )
+        return self.data
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Update data via library."""
         try:
-            enable_alarm_details = self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, DEFAULT_ENABLE_ALARM_DETAILS)
-            enable_alarm_history = self.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, DEFAULT_ENABLE_ALARM_HISTORY)
+            enable_alarm_details = self.config_entry.options.get(
+                CONF_ENABLE_ALARM_DETAILS, default_enable_alarm_details(is_webapi=self._is_webapi)
+            )
+            enable_alarm_history = self.config_entry.options.get(
+                CONF_ENABLE_ALARM_HISTORY, default_enable_alarm_history(is_webapi=self._is_webapi)
+            )
             if self._is_webapi:
-                if self.modbus_parameters:
-                    return await self.client.async_get_data(self.modbus_parameters)
-                return await self.client.get_all_data(
+                return await self._async_update_webapi_data(
                     enable_alarm_details=enable_alarm_details,
                     enable_alarm_history=enable_alarm_history,
                 )

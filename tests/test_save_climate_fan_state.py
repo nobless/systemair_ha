@@ -100,6 +100,35 @@ def climate_entity(
 class SaveClimateFanStateTest(unittest.IsolatedAsyncioTestCase):
     """Climate reports actual fan state without confusing it with commands."""
 
+    def test_current_temperature_follows_temperature_control_mode(self) -> None:
+        """Room or extract control reports that temperature instead of supply air."""
+        supply, room, pdm_extract, extract = 40.9, 21.5, 22.0, 23.0
+        entity, coordinator = climate_entity(actual=2)
+        coordinator.values.update(
+            {"REG_SENSOR_SAT": supply, "REG_SENSOR_RAT": room, "REG_SENSOR_PDM_EAT_VALUE": pdm_extract, "REG_SENSOR_EAT": extract}
+        )
+
+        coordinator.values["REG_TC_CONTROL_MODE"] = 0
+        assert entity.current_temperature == supply
+        coordinator.values["REG_TC_CONTROL_MODE"] = 1
+        assert entity.current_temperature == room
+        coordinator.values["REG_TC_CONTROL_MODE"] = 2
+        assert entity.current_temperature == pdm_extract
+        coordinator.values["REG_SENSOR_PDM_EAT_VALUE"] = None
+        assert entity.current_temperature == extract
+        coordinator.values["REG_TC_CONTROL_MODE"] = None
+        assert entity.current_temperature == supply
+
+    def test_heat_cool_mode_is_listed_when_heater_and_cooler_are_active(self) -> None:
+        """The reported HEAT_COOL mode must be one of the advertised HVAC modes."""
+        entity, coordinator = climate_entity(actual=2, user_mode=1, saf_output=40, eaf_output=40)
+        coordinator.values["REG_FUNCTION_ACTIVE_HEATER"] = 1
+        coordinator.values["REG_FUNCTION_ACTIVE_COOLER"] = 1
+        entity = SystemairClimateEntity(coordinator)
+
+        assert entity.hvac_mode == HVACMode.HEAT_COOL
+        assert entity.hvac_mode in entity.hvac_modes
+
     def test_auto_manual_off_command_does_not_hide_running_minimum_airflow(self) -> None:
         """An Auto-mode setpoint of zero cannot override live fan outputs/readback."""
         entity, _coordinator = climate_entity(actual=1, manual=0, user_mode=0, saf_output=35, eaf_output=31)

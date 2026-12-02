@@ -58,6 +58,8 @@ from .const import (
     SERIAL_BYTESIZES,
     SERIAL_PARITIES,
     SERIAL_STOPBITS,
+    default_enable_alarm_details,
+    default_enable_alarm_history,
     resolve_model_specs,
 )
 from .profiles import (
@@ -741,13 +743,8 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             current_model = self.config_entry.options.get(CONF_MODEL, self.config_entry.data.get(CONF_MODEL, "VSR 300"))
             user_input = _reset_airflow_calibration_on_model_change(user_input, current_model)
-            # Update the integration title to match selected model
-            new_model = user_input.get(CONF_MODEL)
-            if new_model:
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry,
-                    title=new_model,
-                )
+            # The entry title follows the model; it's synced in async_setup_entry
+            # so saving options triggers a single reload.
             return self.async_create_entry(title="", data=user_input)
 
         default_model = self.config_entry.options.get(CONF_MODEL, self.config_entry.data.get(CONF_MODEL, "VSR 300"))
@@ -759,8 +756,8 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
         # WebAPI (SAVECONNECT 2.0) has these disabled by default to prevent hangs
         is_webapi = api_type == API_TYPE_MODBUS_WEBAPI
         default_update_interval = self.config_entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
-        default_alarm_details = self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, not is_webapi)
-        default_alarm_history = self.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, not is_webapi)
+        default_alarm_details = self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, default_enable_alarm_details(is_webapi=is_webapi))
+        default_alarm_history = self.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, default_enable_alarm_history(is_webapi=is_webapi))
 
         # Base schema with model selection and update interval
         schema_dict = {
