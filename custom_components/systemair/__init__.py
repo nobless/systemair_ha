@@ -177,6 +177,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
             await client.stop()
             raise
 
+    # Keep the title in sync with the model chosen in options. Done before the
+    # update listener is registered so it doesn't trigger another reload.
+    if (options_model := entry.options.get(CONF_MODEL)) and entry.title != options_model:
+        hass.config_entries.async_update_entry(entry, title=options_model)
+
     entry.async_on_unload(entry.add_update_listener(async_options_update_listener))
 
     await hass.config_entries.async_forward_entry_setups(entry, _profile_platforms(profile))

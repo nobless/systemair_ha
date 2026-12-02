@@ -743,13 +743,8 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             current_model = self.config_entry.options.get(CONF_MODEL, self.config_entry.data.get(CONF_MODEL, "VSR 300"))
             user_input = _reset_airflow_calibration_on_model_change(user_input, current_model)
-            # Update the integration title to match selected model
-            new_model = user_input.get(CONF_MODEL)
-            if new_model:
-                self.hass.config_entries.async_update_entry(
-                    self.config_entry,
-                    title=new_model,
-                )
+            # The entry title follows the model; it's synced in async_setup_entry
+            # so saving options triggers a single reload.
             return self.async_create_entry(title="", data=user_input)
 
         default_model = self.config_entry.options.get(CONF_MODEL, self.config_entry.data.get(CONF_MODEL, "VSR 300"))
