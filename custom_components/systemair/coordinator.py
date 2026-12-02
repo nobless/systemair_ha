@@ -27,13 +27,12 @@ from .const import (
 )
 from .homesolution import SystemairHomeSolutionClient
 from .homesolution_mapping import resolve_homesolution_value
-from .modbus import IntegerType, parameter_map
+from .modbus import IntegerType, ModbusParameter, RegisterType, parameter_map
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from .data import SystemairConfigEntry
-    from .modbus import ModbusParameter
 
 
 class InvalidBooleanValueError(HomeAssistantError):
@@ -141,12 +140,31 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Return whether optional cloud entities can be filtered safely."""
         return self._is_homesolution and self.client.capabilities_discovered
 
+    def _register_raw_address(self, address_1based: int) -> None:
+        """Make sure a raw register address is polled by the WebAPI transport."""
+        if not self._is_webapi or any(param.register == address_1based for param in self.modbus_parameters):
+            return
+        self.modbus_parameters.append(
+            ModbusParameter(
+                register=address_1based,
+                sig=IntegerType.UINT,
+                reg_type=RegisterType.Holding,
+                short=f"RAW_{address_1based}",
+                description=f"Raw register {address_1based}",
+            )
+        )
+
     def get_raw_register(self, address_1based: int) -> Any | None:
         """Read an unscaled SAVE register address from the active transport."""
+        if self._is_homesolution:
+            if self.data is None:
+                return None
+            if not isinstance(self.data, dict):
+                return self.data.get_raw_modbus_register(address_1based)
+            return self.data.get(str(address_1based - 1))
+        self._register_raw_address(address_1based)
         if self.data is None:
             return None
-        if self._is_homesolution and not isinstance(self.data, dict):
-            return self.data.get_raw_modbus_register(address_1based)
         return self.data.get(str(address_1based - 1))
 
     def has_raw_register(self, address_1based: int) -> bool:
@@ -238,7 +256,9 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             enable_alarm_details = self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, DEFAULT_ENABLE_ALARM_DETAILS)
             enable_alarm_history = self.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, DEFAULT_ENABLE_ALARM_HISTORY)
             if self._is_webapi:
-                if self.modbus_parameters:
+                # The first refresh reads every block so all entities have data
+                # immediately; later polls only read registers entities asked for.
+                if self.modbus_parameters and self.data is not None:
                     return await self.client.async_get_data(self.modbus_parameters)
                 return await self.client.get_all_data(
                     enable_alarm_details=enable_alarm_details,
