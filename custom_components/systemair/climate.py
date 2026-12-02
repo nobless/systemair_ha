@@ -137,6 +137,9 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
             self._attr_hvac_modes.append(HVACMode.HEAT)
         if cooler:
             self._attr_hvac_modes.append(HVACMode.COOL)
+        if heater and cooler:
+            # hvac_mode reports HEAT_COOL when both functions are active.
+            self._attr_hvac_modes.append(HVACMode.HEAT_COOL)
 
     @property
     def available(self) -> bool:
