@@ -976,14 +976,16 @@ class SystemairWebApiClient(SystemairClientBase):
             await asyncio.sleep(1)
             return None
 
-        if stripped == "ERROR":
+        if stripped == "ERROR" and self._password is not None:
             # Generic firmware error; on session-gated endpoints this is also
             # the response we get when the IP is no longer authenticated, so
             # let _api_wrapper try a forced re-auth before giving up.
             msg_0 = "Device returned ERROR"
             raise _SessionExpiredError(msg_0)
 
-        if stripped in _FIRMWARE_TRANSIENT_ERRORS:
+        if stripped == "ERROR" or stripped in _FIRMWARE_TRANSIENT_ERRORS:
+            # Without a password there is no session to expire, so ERROR is
+            # just a generic firmware failure, not an auth problem.
             LOGGER.debug("Received firmware transient error '%s', retrying...", stripped)
             if not retry:
                 msg = stripped
@@ -1004,7 +1006,7 @@ class SystemairWebApiClient(SystemairClientBase):
             await asyncio.sleep(1)
             return None
 
-        if expects_data and isinstance(payload, dict) and not payload:
+        if expects_data and isinstance(payload, dict) and not payload and self._password is not None:
             # The caller asked for register data but the server returned `{}`.
             # That's how the firmware responds to /mread when the source IP is
             # not authenticated.
