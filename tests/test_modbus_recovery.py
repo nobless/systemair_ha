@@ -96,3 +96,34 @@ class ModbusRecoveryTest(unittest.IsolatedAsyncioTestCase):
             worker_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, RuntimeError):
                 await worker_task
+
+    async def test_worker_survives_cancelled_caller(self) -> None:
+        """A caller cancelled mid-request must not kill the worker for later requests."""
+        client = SystemairModbusClient(host="127.0.0.1", port=502, slave_id=1)
+        started = asyncio.Event()
+
+        async def execute_request(_request_type: str, address: int, **_kwargs: int) -> list[int]:
+            started.set()
+            await asyncio.sleep(0.02)
+            return [address]
+
+        client._execute_request = execute_request  # type: ignore[method-assign]  # noqa: SLF001
+        client._is_running = True  # noqa: SLF001
+        worker_task = asyncio.create_task(client._modbus_worker())  # noqa: SLF001
+
+        try:
+            cancelled = asyncio.create_task(client._queue_request("write", address=1000))  # noqa: SLF001
+            await started.wait()
+            cancelled.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await cancelled
+
+            result = await asyncio.wait_for(client._queue_request("read", address=2000), timeout=0.5)  # noqa: SLF001
+
+            self.assertEqual(result, [2000])
+            self.assertFalse(worker_task.done())
+        finally:
+            client._is_running = False  # noqa: SLF001
+            worker_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, RuntimeError):
+                await worker_task

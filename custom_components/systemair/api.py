@@ -278,10 +278,15 @@ class SystemairModbusClient(SystemairClientBase):
                 request_type, address, future, kwargs = await self._request_queue.get()
 
                 try:
+                    if future.done():
+                        # The caller gave up (e.g. its task was cancelled) before we got to it.
+                        continue
                     result = await self._execute_request(request_type, address, **kwargs)
-                    future.set_result(result)
+                    if not future.done():
+                        future.set_result(result)
                 except Exception as e:  # noqa: BLE001
-                    future.set_exception(e)
+                    if not future.done():
+                        future.set_exception(e)
                 finally:
                     self._request_queue.task_done()
             except asyncio.CancelledError:
@@ -521,10 +526,15 @@ class SystemairSerialClient(SystemairClientBase):
                 request_type, address, future, kwargs = await self._request_queue.get()
 
                 try:
+                    if future.done():
+                        # The caller gave up (e.g. its task was cancelled) before we got to it.
+                        continue
                     result = await self._execute_request(request_type, address, **kwargs)
-                    future.set_result(result)
+                    if not future.done():
+                        future.set_result(result)
                 except Exception as e:  # noqa: BLE001
-                    future.set_exception(e)
+                    if not future.done():
+                        future.set_exception(e)
                 finally:
                     self._request_queue.task_done()
             except asyncio.CancelledError:
