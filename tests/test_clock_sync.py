@@ -61,11 +61,11 @@ class ClockSyncTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(coordinator.data[str(CLOCK_START + 4)], CLOCK_VALUES[5])
 
     async def test_modbus_client_uses_one_multi_register_write(self) -> None:
-        """Modbus TCP queues a single write_multiple request."""
-        client = SystemairModbusClient.__new__(SystemairModbusClient)
-        client._queue_request = AsyncMock()
+        """Modbus TCP sends one multi-register write."""
+        client = SystemairModbusClient(MagicMock(), host="127.0.0.1", port=502, slave_id=1)
+        client._unit = MagicMock(connected=True, write_registers=AsyncMock())
         await client.write_registers(CLOCK_START, CLOCK_VALUES)
-        client._queue_request.assert_awaited_once_with("write_multiple", address=CLOCK_START - 1, values=CLOCK_VALUES)
+        client._unit.write_registers.assert_awaited_once_with(address=CLOCK_START - 1, values=CLOCK_VALUES)
 
     async def test_base_client_falls_back_to_single_writes(self) -> None:
         """Clients without a multi-register write send one request per register."""

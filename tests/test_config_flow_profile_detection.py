@@ -32,7 +32,8 @@ from custom_components.systemair.profiles.detection import DetectionOutcome
 class _FakeProfileDetectionClient:
     """Track lifecycle calls made by config-flow profile detection."""
 
-    def __init__(self, instances: list[_FakeProfileDetectionClient], **kwargs: object) -> None:
+    def __init__(self, instances: list[_FakeProfileDetectionClient], *args: object, **kwargs: object) -> None:
+        self.args = args
         self.kwargs = kwargs
         self.started = False
         self.stopped = False

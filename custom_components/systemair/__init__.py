@@ -17,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
 
-from .api import SystemairModbusClient, SystemairSerialClient, SystemairWebApiClient
+from .api import ModbusConnectionError, SystemairModbusClient, SystemairSerialClient, SystemairWebApiClient
 from .const import (
     API_TYPE_HOMESOLUTION,
     API_TYPE_MODBUS_SERIAL,
@@ -127,6 +127,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
         )
     elif api_type == API_TYPE_MODBUS_SERIAL:
         client = SystemairSerialClient(
+            hass,
+            entry=entry,
             port=entry.data[CONF_SERIAL_PORT],
             baudrate=entry.data[CONF_BAUDRATE],
             bytesize=entry.data[CONF_BYTESIZE],
@@ -138,7 +140,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
             alarm_history_blocks=profile.alarm_history_blocks,
             test_register=profile.test_register,
         )
-        await client.start()
+        await _async_start_modbus_client(client)
     elif api_type == API_TYPE_HOMESOLUTION:
         client = SystemairHomeSolutionClient(
             username=entry.data[CONF_USERNAME],
@@ -158,6 +160,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
     else:
         # Default to Modbus TCP
         client = SystemairModbusClient(
+            hass,
+            entry=entry,
             host=entry.data[CONF_HOST],
             port=entry.data[CONF_PORT],
             slave_id=entry.data[CONF_SLAVE_ID],
@@ -167,7 +171,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
             alarm_history_blocks=profile.alarm_history_blocks,
             test_register=profile.test_register,
         )
-        await client.start()
+        await _async_start_modbus_client(client)
 
     update_interval = (
         DEFAULT_UPDATE_INTERVAL if api_type == API_TYPE_HOMESOLUTION else entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
@@ -214,6 +218,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
     entry.async_on_unload(entry.add_update_listener(async_options_update_listener))
 
     await hass.config_entries.async_forward_entry_setups(entry, _profile_platforms(profile))
+
+
+async def _async_start_modbus_client(client: SystemairModbusClient | SystemairSerialClient) -> None:
+    """Take the client's unit on the shared Modbus connection."""
+    try:
+        await client.start()
+    except ModbusConnectionError as err:
+        # Another integration uses the same gateway or port with other settings.
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="device_in_use",
+            translation_placeholders={"endpoint": client.endpoint, "error": str(err.__cause__ or err)},
+        ) from err
 
 
 async def _async_identify_save_model(hass: HomeAssistant, entry: SystemairConfigEntry) -> None:
