@@ -548,6 +548,9 @@
             },
             "manual_fan_stop_allowed": {
                 "name": "Allow manual fan stop"
+            },
+            "daylight_saving_time": {
+                "name": "Automatic daylight saving time"
             }
         },
         "select": {
@@ -607,6 +610,9 @@
         "button": {
             "reset_filter_timer": {
                 "name": "Reset Filter Timer"
+            },
+            "sync_clock": {
+                "name": "Sync clock"
             }
         }
     }

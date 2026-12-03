@@ -52,6 +52,13 @@ ENTITY_DESCRIPTIONS = (
         registry=parameter_map["REG_FAN_MANUAL_STOP_ALLOWED"],
         entity_category=EntityCategory.CONFIG,
     ),
+    SystemairSwitchEntityDescription(
+        key="daylight_saving_time",
+        translation_key="daylight_saving_time",
+        icon="mdi:clock-time-four-outline",
+        registry=parameter_map["REG_TIME_AUTO_SUM_WIN"],
+        entity_category=EntityCategory.CONFIG,
+    ),
 )
 
 

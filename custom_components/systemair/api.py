@@ -106,6 +106,11 @@ class SystemairClientBase(ABC):
     async def write_registers_32bit(self, address_1based: int, value: int) -> None:
         """Write a 32-bit value across two registers."""
 
+    async def write_registers(self, address_1based: int, values: list[int]) -> None:
+        """Write consecutive holding registers, one request per register by default."""
+        for offset, value in enumerate(values):
+            await self.write_register(address_1based + offset, value)
+
     @abstractmethod
     async def get_all_data(
         self,
@@ -389,6 +394,10 @@ class SystemairModbusClient(SystemairClientBase):
         values = [low_word, high_word]
         await self._queue_request("write_multiple", address=address_1based - 1, values=values)
 
+    async def write_registers(self, address_1based: int, values: list[int]) -> None:
+        """Queue one write request for consecutive holding registers."""
+        await self._queue_request("write_multiple", address=address_1based - 1, values=list(values))
+
     async def get_all_data(
         self,
         *,
@@ -650,6 +659,10 @@ class SystemairSerialClient(SystemairClientBase):
         values = [low_word, high_word]
         await self._queue_request("write_multiple", address_1based - 1, values=values)
 
+    async def write_registers(self, address_1based: int, values: list[int]) -> None:
+        """Queue one write request for consecutive holding registers."""
+        await self._queue_request("write_multiple", address_1based - 1, values=list(values))
+
     async def test_connection(self) -> bool:
         """Test connection to the Modbus Serial device."""
         try:
@@ -847,6 +860,13 @@ class SystemairWebApiClient(SystemairClientBase):
 
             # Write both registers: low word first, then high word
             query_params = f"%22{address_1based - 1}%22:{low_word},%22{address_1based}%22:{high_word}"
+            url = f"http://{self._address}/mwrite?{{{query_params}}}"
+            await self._api_wrapper(method="get", url=url, expects_data=True)
+
+    async def write_registers(self, address_1based: int, values: list[int]) -> None:
+        """Write consecutive holding registers in one request."""
+        async with self._lock:
+            query_params = ",".join(f"%22{address_1based - 1 + offset}%22:{value}" for offset, value in enumerate(values))
             url = f"http://{self._address}/mwrite?{{{query_params}}}"
             await self._api_wrapper(method="get", url=url, expects_data=True)
 
