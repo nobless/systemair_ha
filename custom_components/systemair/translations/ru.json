@@ -192,6 +192,24 @@
                 }
             }
         },
+        "fan": {
+            "ventilation": {
+                "name": "Вентиляция",
+                "state_attributes": {
+                    "preset_mode": {
+                        "state": {
+                            "auto": "Авто",
+                            "manual": "Ручной",
+                            "crowded": "Многолюдно",
+                            "refresh": "Проветривание",
+                            "fireplace": "Камин",
+                            "away": "Отсутствие",
+                            "holiday": "Отпуск"
+                        }
+                    }
+                }
+            }
+        },
         "number": {
             "time_delay_holiday": {
                 "name": "Отпуск: Период"

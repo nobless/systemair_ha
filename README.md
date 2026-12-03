@@ -206,6 +206,10 @@ The primary entity for controlling the unit.
 *   **Free Cooling:** A switch to enable or disable the free cooling function.
 *   **Allow Manual Fan Stop:** A configuration switch to permit the fans to be turned completely off.
 
+#### Fan
+
+*   **Ventilation:** On/off, speed as a percentage (Low 33 %, Normal 66 %, High 100 %), and the same user modes as the climate entity as presets. Turning it off needs **Allow Manual Fan Stop** enabled.
+
 #### Numbers
 
 *   **Time Delays:** Entities to configure the duration for timed preset modes like `Holiday`, `Away`, and `Fireplace`.

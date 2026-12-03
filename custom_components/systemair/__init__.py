@@ -54,6 +54,7 @@ if TYPE_CHECKING:
 PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.CLIMATE,
+    Platform.FAN,
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.SWITCH,

@@ -192,6 +192,24 @@
                 }
             }
         },
+        "fan": {
+            "ventilation": {
+                "name": "Ventilation",
+                "state_attributes": {
+                    "preset_mode": {
+                        "state": {
+                            "auto": "Auto",
+                            "manual": "Manual",
+                            "crowded": "Crowded",
+                            "refresh": "Refresh",
+                            "fireplace": "Fireplace",
+                            "away": "Away",
+                            "holiday": "Holiday"
+                        }
+                    }
+                }
+            }
+        },
         "number": {
             "time_delay_holiday": {
                 "name": "Holiday: Time delay"
