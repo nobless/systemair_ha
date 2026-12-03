@@ -16,6 +16,8 @@ AWAY_COMMAND = 6
 AWAY_USER_MODE = 5
 PCT_LOW, PCT_NORMAL, PCT_HIGH = 33, 66, 100
 DEMAND_LEVEL, EXTERNAL_LEVEL = 6, 7
+AUTO_USER_MODE, MANUAL_USER_MODE = 0, 1
+MANUAL_COMMAND = 2
 DEMAND_SAF_OUTPUT = 29
 
 
@@ -68,7 +70,7 @@ class SaveFanEntityTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_set_percentage_writes_manual_level(self) -> None:
         """Percentages map to Low/Normal/High and 0 % stops the fans."""
-        entity, coordinator = fan_entity(actual=NORMAL)
+        entity, coordinator = fan_entity(actual=NORMAL, user_mode=MANUAL_USER_MODE)
         await entity.async_set_percentage(PCT_LOW)
         await entity.async_set_percentage(PCT_HIGH)
         await entity.async_set_percentage(0)
@@ -76,6 +78,15 @@ class SaveFanEntityTest(unittest.IsolatedAsyncioTestCase):
             ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", LOW),
             ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", HIGH),
             ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", 0),
+        ]
+
+    async def test_set_percentage_in_auto_switches_to_manual(self) -> None:
+        """The manual level only applies in Manual mode, so leave Auto first."""
+        entity, coordinator = fan_entity(actual=DEMAND_LEVEL, user_mode=AUTO_USER_MODE)
+        await entity.async_set_percentage(PCT_HIGH)
+        assert coordinator.writes == [
+            ("REG_USERMODE_HMI_CHANGE_REQUEST", MANUAL_COMMAND),
+            ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", HIGH),
         ]
 
     async def test_turn_on_with_preset(self) -> None:

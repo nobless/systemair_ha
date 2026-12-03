@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from homeassistant.components.climate import HVACMode
-from homeassistant.components.climate.const import FAN_LOW, FAN_MEDIUM, FAN_OFF
+from homeassistant.components.climate.const import FAN_HIGH, FAN_LOW, FAN_MEDIUM, FAN_OFF
 
 from custom_components.systemair.climate import SystemairClimateEntity
 from custom_components.systemair.const import API_TYPE_HOMESOLUTION, PRESET_MODE_AUTO
@@ -255,6 +255,22 @@ class SaveClimateFanStateTest(unittest.IsolatedAsyncioTestCase):
 
         assert coordinator.writes == [("REG_USERMODE_HMI_CHANGE_REQUEST", 1)]
         assert coordinator.refreshes == 1
+
+    async def test_fan_mode_in_auto_switches_to_manual(self) -> None:
+        """Picking a fan mode in Auto requests Manual mode before writing the level."""
+        entity, coordinator = climate_entity(actual=6, manual=2, user_mode=0, saf_output=29, eaf_output=30)
+
+        await entity.async_set_fan_mode(FAN_HIGH)
+
+        assert coordinator.writes == [("REG_USERMODE_HMI_CHANGE_REQUEST", 2), ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", 4)]
+
+    async def test_fan_mode_in_manual_writes_level_only(self) -> None:
+        """Already in Manual, only the level is written."""
+        entity, coordinator = climate_entity(actual=2, manual=2, user_mode=1, saf_output=29, eaf_output=30)
+
+        await entity.async_set_fan_mode(FAN_HIGH)
+
+        assert coordinator.writes == [("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", 4)]
 
 
 if __name__ == "__main__":
