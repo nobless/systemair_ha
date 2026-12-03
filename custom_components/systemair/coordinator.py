@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -35,9 +37,13 @@ if TYPE_CHECKING:
     from .data import SystemairConfigEntry
 
 
-# Consecutive failed WebAPI polls served from the last known data before the
-# coordinator reports the update as failed.
+# Consecutive failed WebAPI/Modbus polls served from the last known data before
+# the coordinator reports the update as failed.
 TRANSIENT_FAILURE_THRESHOLD = 3
+
+# A failed Modbus poll is retried once after this delay to ride out a single
+# dropped or corrupted frame on the gateway.
+MODBUS_POLL_RETRY_DELAY = 2.0
 
 
 class InvalidBooleanValueError(HomeAssistantError):
@@ -315,13 +321,39 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._transient_failures = 0
         return merged
 
+    async def _async_update_modbus_data(self, *, enable_alarm_details: bool, enable_alarm_history: bool) -> dict[str, Any]:
+        """
+        Poll Modbus TCP/serial, riding out short gateway hiccups.
+
+        The client already retries single requests. On top of that, a failed
+        poll is retried once after a short pause, and up to
+        TRANSIENT_FAILURE_THRESHOLD consecutive failed polls keep the last
+        known values. The first refresh is never retried or served from cache,
+        so setup still fails fast when the unit is unreachable.
+        """
+        read = partial(self.client.get_all_data, enable_alarm_details=enable_alarm_details, enable_alarm_history=enable_alarm_history)
+        try:
+            new_data = await read()
+        except (ModbusConnectionError, SystemairApiClientError) as err:
+            if self.data is None:
+                raise UpdateFailed(err) from err
+            LOGGER.debug("Modbus poll failed, retrying once in %.0fs: %s", MODBUS_POLL_RETRY_DELAY, err)
+            await asyncio.sleep(MODBUS_POLL_RETRY_DELAY)
+            try:
+                new_data = await read()
+            except (ModbusConnectionError, SystemairApiClientError) as retry_err:
+                return self._transient_failure(retry_err)
+
+        self._transient_failures = 0
+        return new_data
+
     def _transient_failure(self, err: Exception) -> dict[str, Any]:
-        """Count a failed WebAPI poll and return cached data while within tolerance."""
+        """Count a failed poll and return cached data while within tolerance."""
         self._transient_failures += 1
         if self.data is None or self._transient_failures > TRANSIENT_FAILURE_THRESHOLD:
             raise UpdateFailed(err) from err
         LOGGER.debug(
-            "WebAPI poll failed (%d/%d), keeping last known values: %s",
+            "Poll failed (%d/%d), keeping last known values: %s",
             self._transient_failures,
             TRANSIENT_FAILURE_THRESHOLD,
             err,
@@ -343,8 +375,13 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     enable_alarm_history=enable_alarm_history,
                 )
 
-            # For HomeSolution, get_all_data returns the VentilationUnit object
-            # For others, it returns a dict of registers
+            if not self._is_homesolution:
+                return await self._async_update_modbus_data(
+                    enable_alarm_details=enable_alarm_details,
+                    enable_alarm_history=enable_alarm_history,
+                )
+
+            # HomeSolution: get_all_data returns the VentilationUnit object
             return await self.client.get_all_data(
                 enable_alarm_details=enable_alarm_details,
                 enable_alarm_history=enable_alarm_history,
