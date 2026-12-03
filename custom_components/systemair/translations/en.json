@@ -300,6 +300,27 @@
             },
             "fan_level_eaf_max_rpm": {
                 "name": "Fan Level Maximum: Extract RPM"
+            },
+            "outdoor_comp_winter_start_temp": {
+                "name": "Outdoor Compensation Winter Start Temperature"
+            },
+            "outdoor_comp_winter_stop_temp": {
+                "name": "Outdoor Compensation Winter Stop Temperature"
+            },
+            "outdoor_comp_winter_max_decrease": {
+                "name": "Outdoor Compensation Winter Max Fan Decrease"
+            },
+            "outdoor_comp_summer_start_temp": {
+                "name": "Outdoor Compensation Summer Start Temperature"
+            },
+            "outdoor_comp_summer_stop_temp": {
+                "name": "Outdoor Compensation Summer Stop Temperature"
+            },
+            "outdoor_comp_summer_max_decrease": {
+                "name": "Outdoor Compensation Summer Max Fan Decrease"
+            },
+            "moisture_transfer_setpoint": {
+                "name": "Moisture Transfer Setpoint"
             }
         },
         "sensor": {

@@ -294,6 +294,27 @@
             },
             "fan_level_eaf_max_rpm": {
                 "name": "Уровень потока Максимум: Об/мин вытяжного вентилятора"
+            },
+            "outdoor_comp_winter_start_temp": {
+                "name": "Компенсация по наружной температуре: начало зимой"
+            },
+            "outdoor_comp_winter_stop_temp": {
+                "name": "Компенсация по наружной температуре: конец зимой"
+            },
+            "outdoor_comp_winter_max_decrease": {
+                "name": "Компенсация по наружной температуре: макс. снижение зимой"
+            },
+            "outdoor_comp_summer_start_temp": {
+                "name": "Компенсация по наружной температуре: начало летом"
+            },
+            "outdoor_comp_summer_stop_temp": {
+                "name": "Компенсация по наружной температуре: конец летом"
+            },
+            "outdoor_comp_summer_max_decrease": {
+                "name": "Компенсация по наружной температуре: макс. снижение летом"
+            },
+            "moisture_transfer_setpoint": {
+                "name": "Уставка переноса влаги"
             }
         },
         "sensor": {

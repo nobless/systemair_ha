@@ -209,6 +209,8 @@ The primary entity for controlling the unit.
 #### Numbers
 
 *   **Time Delays:** Entities to configure the duration for timed preset modes like `Holiday`, `Away`, and `Fireplace`.
+*   **Outdoor Air Compensation** (disabled by default): start and stop temperatures and the maximum fan speed decrease for winter and summer.
+*   **Moisture Transfer Setpoint** (disabled by default): target for the rotor's moisture transfer control.
 
 #### Selects
 
