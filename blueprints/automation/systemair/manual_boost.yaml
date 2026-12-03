@@ -1,0 +1,102 @@
+blueprint:
+  name: Systemair - Manual boost with restore
+  description: >-
+    While a switch, button or helper is on, switches the Systemair unit to Manual
+    and sets the supply speed (Low, Normal or High). When the trigger turns off,
+    or after a maximum time, the previous mode and speed are restored.
+
+
+    Manual mode only has one speed (supply). The unit has no separate extract
+    speed in Manual, so extract is not controlled here. The saved mode and speed
+    live in the running automation; a Home Assistant restart during a boost
+    leaves the unit where it was.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/manual_boost.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    trigger_entity:
+      name: Trigger switch or helper
+      selector:
+        entity:
+          domain:
+            - switch
+            - input_boolean
+    boost_speed:
+      name: Speed during the boost
+      default: "100"
+      selector:
+        select:
+          options:
+            - label: Low
+              value: "33"
+            - label: Normal
+              value: "66"
+            - label: High
+              value: "100"
+    max_duration:
+      name: Maximum boost time
+      default:
+        hours: 1
+      selector:
+        duration:
+
+mode: restart
+
+variables:
+  fan_entity: !input fan_entity
+  boost_speed: !input boost_speed
+
+trigger:
+  - platform: state
+    entity_id: !input trigger_entity
+    to: "on"
+    id: boost_on
+  - platform: state
+    entity_id: !input trigger_entity
+    to: "off"
+    id: boost_off
+
+action:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: boost_on
+        sequence:
+          - variables:
+              saved_preset: "{{ state_attr(fan_entity, 'preset_mode') }}"
+              saved_percentage: "{{ state_attr(fan_entity, 'percentage') | int(0) }}"
+          - action: fan.set_percentage
+            target:
+              entity_id: !input fan_entity
+            data:
+              percentage: "{{ boost_speed | int }}"
+          - wait_for_trigger:
+              - platform: state
+                entity_id: !input trigger_entity
+                to: "off"
+            timeout: !input max_duration
+            continue_on_timeout: true
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ saved_preset == 'manual' and saved_percentage > 0 }}"
+                sequence:
+                  - action: fan.set_percentage
+                    target:
+                      entity_id: !input fan_entity
+                    data:
+                      percentage: "{{ saved_percentage }}"
+            default:
+              - action: fan.set_preset_mode
+                target:
+                  entity_id: !input fan_entity
+                data:
+                  preset_mode: "{{ saved_preset if saved_preset in ['auto', 'crowded', 'refresh', 'fireplace', 'away', 'holiday'] else 'auto' }}"
