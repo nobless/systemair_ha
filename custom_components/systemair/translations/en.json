@@ -212,6 +212,9 @@
             "eco_mode_temperature_offset": {
                 "name": "Eco Mode Temperature Offset"
             },
+            "free_cooling_outdoor_daytime_temp": {
+                "name": "Free Cooling: Outdoor Daytime Temperature"
+            },
             "free_cooling_outdoor_low_limit": {
                 "name": "Free Cooling: Outdoor Low Limit"
             },

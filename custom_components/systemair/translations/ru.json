@@ -213,6 +213,9 @@
             "eco_mode_temperature_offset": {
                 "name": "Смещение температуры в Эко-режиме"
             },
+            "free_cooling_outdoor_daytime_temp": {
+                "name": "Свободное охлаждение: Дневная наружная температура"
+            },
             "free_cooling_outdoor_low_limit": {
                 "name": "Свободное охлаждение: Нижний предел наружной температуры"
             },

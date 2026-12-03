@@ -114,6 +114,18 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         registry=parameter_map["REG_ECO_T_Y1_OFFSET"],
     ),
     SystemairNumberEntityDescription(
+        # Outdoor daytime temperature that must be reached before free cooling
+        # can run the following night (HR 4102, °C x 10).
+        key="free_cooling_outdoor_daytime_temp",
+        translation_key="free_cooling_outdoor_daytime_temp",
+        entity_category=EntityCategory.CONFIG,
+        device_class=NumberDeviceClass.TEMPERATURE,
+        native_step=0.1,
+        mode=NumberMode.BOX,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        registry=parameter_map["REG_FREE_COOLING_OUTDOOR_NIGHTTIME_ACTIVATION_HIGH_T_LIMIT"],
+    ),
+    SystemairNumberEntityDescription(
         key="free_cooling_outdoor_low_limit",
         translation_key="free_cooling_outdoor_low_limit",
         entity_category=EntityCategory.CONFIG,
