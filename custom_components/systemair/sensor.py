@@ -160,6 +160,59 @@ def calculate_heater_power(rated_power_w: float | None, heater_output: float | N
     return float(rated_power_w) if heater_output else 0.0
 
 
+# Heat recovery efficiency needs a usable indoor/outdoor temperature difference:
+# with the sensors' ~0.5 K resolution, a 5 K difference already gives ±10 % noise.
+HEAT_RECOVERY_MIN_DELTA_K = 5.0
+# Readings further outside 0-100 % than this point to a sensor or model problem, not noise.
+HEAT_RECOVERY_PLAUSIBLE_MARGIN = 10.0
+# Volumetric heat capacity of air (1.2 kg/m³ x 1005 J/(kg K)), J/(m³ K).
+AIR_VOLUMETRIC_HEAT_CAPACITY = 1206.0
+HEAT_RECOVERY_TEMPERATURE_REGISTERS = ("REG_SENSOR_OAT", "REG_SENSOR_SAT", "REG_SENSOR_PDM_EAT_VALUE")
+
+
+def heater_temperature_rise(heater_power_w: float | None, airflow_m3h: float | None) -> float | None:
+    """
+    Return how much the reheater warms the supply air, in kelvin.
+
+    The supply air sensor sits after the reheater, so this rise has to be
+    taken off before the reading says anything about the heat exchanger.
+    """
+    if heater_power_w is None:
+        return None
+    if heater_power_w <= 0:
+        return 0.0
+    if not airflow_m3h or airflow_m3h <= 0:
+        return None
+    return heater_power_w / (airflow_m3h / 3600 * AIR_VOLUMETRIC_HEAT_CAPACITY)
+
+
+def calculate_heat_recovery_efficiency(
+    outdoor_c: float | None,
+    supply_c: float | None,
+    extract_c: float | None,
+    heater_rise_k: float | None = 0.0,
+) -> float | None:
+    """
+    Return the supply-side temperature efficiency of the heat exchanger, in %.
+
+    efficiency = (supply after exchanger - outdoor) / (extract - outdoor)
+
+    Returns None when an input is missing, the indoor/outdoor difference is too
+    small to give a meaningful ratio, or the result is physically implausible.
+    """
+    if outdoor_c is None or supply_c is None or extract_c is None or heater_rise_k is None:
+        return None
+
+    delta_k = float(extract_c) - float(outdoor_c)
+    if abs(delta_k) < HEAT_RECOVERY_MIN_DELTA_K:
+        return None
+
+    efficiency = (float(supply_c) - heater_rise_k - float(outdoor_c)) / delta_k * 100
+    if not -HEAT_RECOVERY_PLAUSIBLE_MARGIN <= efficiency <= 100 + HEAT_RECOVERY_PLAUSIBLE_MARGIN:
+        return None
+    return round(min(max(efficiency, 0.0), 100.0), 1)
+
+
 def calculate_airflow(max_airflow_m3h: float | None, fan_output_percentage: float | None) -> int | None:
     """Estimate whole-unit airflow from the live fan output percentage."""
     if max_airflow_m3h is None or fan_output_percentage is None:
@@ -194,6 +247,14 @@ class SystemairAirflowSensorEntityDescription(SensorEntityDescription):
 
     fan_side: str
 
+
+HEAT_RECOVERY_EFFICIENCY_SENSOR = SensorEntityDescription(
+    key="heat_recovery_efficiency",
+    translation_key="heat_recovery_efficiency",
+    native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
+    state_class=SensorStateClass.MEASUREMENT,
+    suggested_display_precision=0,
+)
 
 ENERGY_SENSORS: tuple[SystemairEnergySensorEntityDescription, ...] = (
     SystemairEnergySensorEntityDescription(
@@ -669,6 +730,10 @@ async def async_setup_entry(
         ]
         entities.extend([*airflow_sensors, *power_sensors, *energy_sensors])
 
+    temperature_registers = [profile.registry.get(key) for key in HEAT_RECOVERY_TEMPERATURE_REGISTERS]
+    if all(register is not None and coordinator.supports_modbus_data(register) for register in temperature_registers):
+        entities.append(SystemairHeatRecoveryEfficiencySensor(coordinator=coordinator, entity_description=HEAT_RECOVERY_EFFICIENCY_SENSOR))
+
     async_add_entities(entities)
 
 
@@ -803,6 +868,36 @@ class SystemairSensor(SystemairEntity, SensorEntity):
         return {"history": history}
 
 
+def fan_airflow_context(coordinator: SystemairDataUpdateCoordinator, fan_side: str) -> tuple[float, float, str] | None:
+    """Return fan output %, reference maximum airflow, and where that maximum came from."""
+    profile = coordinator.config_entry.runtime_data.profile
+    specs = resolve_model_specs(coordinator.config_entry.runtime_data.model, profile.model_aliases)
+    power_registers = profile.power_registers
+    if specs is None or power_registers is None:
+        return None
+
+    is_supply = fan_side == "supply"
+    register_key = power_registers.supply_output if is_supply else power_registers.extract_output
+    register = profile.registry.get(register_key)
+    if register is None:
+        return None
+
+    fan_output = coordinator.get_modbus_data(register)
+    if fan_output is None:
+        return None
+
+    option_key = CONF_SUPPLY_AIRFLOW_MAX if is_supply else CONF_EXTRACT_AIRFLOW_MAX
+    calibrated_max = coordinator.config_entry.options.get(option_key)
+    passport_max = specs.get("max_airflow_m3h")
+    reference_max = calibrated_max if calibrated_max is not None else passport_max
+    if reference_max is None:
+        return None
+
+    output_percentage = min(max(float(fan_output), 0), 100)
+    reference_source = "calibrated" if calibrated_max is not None else "passport"
+    return output_percentage, float(reference_max), reference_source
+
+
 class SystemairAirflowSensor(SystemairEntity, SensorEntity):
     """Calculated whole-unit airflow sensor."""
 
@@ -820,32 +915,7 @@ class SystemairAirflowSensor(SystemairEntity, SensorEntity):
 
     def _airflow_context(self) -> tuple[float, float, str] | None:
         """Return fan output, reference maximum, and reference source."""
-        profile = self.coordinator.config_entry.runtime_data.profile
-        specs = resolve_model_specs(self.coordinator.config_entry.runtime_data.model, profile.model_aliases)
-        power_registers = profile.power_registers
-        if specs is None or power_registers is None:
-            return None
-
-        is_supply = self.entity_description.fan_side == "supply"
-        register_key = power_registers.supply_output if is_supply else power_registers.extract_output
-        register = profile.registry.get(register_key)
-        if register is None:
-            return None
-
-        fan_output = self.coordinator.get_modbus_data(register)
-        if fan_output is None:
-            return None
-
-        option_key = CONF_SUPPLY_AIRFLOW_MAX if is_supply else CONF_EXTRACT_AIRFLOW_MAX
-        calibrated_max = self.coordinator.config_entry.options.get(option_key)
-        passport_max = specs.get("max_airflow_m3h")
-        reference_max = calibrated_max if calibrated_max is not None else passport_max
-        if reference_max is None:
-            return None
-
-        output_percentage = min(max(float(fan_output), 0), 100)
-        reference_source = "calibrated" if calibrated_max is not None else "passport"
-        return output_percentage, float(reference_max), reference_source
+        return fan_airflow_context(self.coordinator, self.entity_description.fan_side)
 
     @property
     def available(self) -> bool:
@@ -974,6 +1044,85 @@ def estimated_heater_power(coordinator: SystemairDataUpdateCoordinator) -> float
         coordinator.get_modbus_data(register),
         is_percentage=power_registers.heater_output_is_percentage,
     )
+
+
+class SystemairHeatRecoveryEfficiencySensor(SystemairEntity, SensorEntity):
+    """
+    Heat exchanger temperature efficiency, calculated from the unit's sensors.
+
+    The unit has no efficiency register, so this uses the supply-side
+    temperature ratio. The supply sensor is downstream of the reheater, so the
+    heater's estimated temperature rise is removed first; when that rise can't
+    be estimated, the sensor is unavailable rather than wrong.
+    """
+
+    def __init__(
+        self,
+        coordinator: SystemairDataUpdateCoordinator,
+        entity_description: SensorEntityDescription,
+    ) -> None:
+        """Initialize the efficiency sensor."""
+        super().__init__(coordinator)
+        self.entity_description = entity_description
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}-{entity_description.key}"
+
+    def _temperature(self, key: str) -> float | None:
+        register = self.coordinator.config_entry.runtime_data.profile.registry.get(key)
+        if register is None:
+            return None
+        value = self.coordinator.get_modbus_data(register)
+        return None if value is None else float(value)
+
+    def _heater_rise(self) -> float | None:
+        """Return the reheater's estimated temperature rise, or None when it can't be estimated."""
+        heater_power = estimated_heater_power(self.coordinator)
+        if heater_power is None:
+            # No model specs or no heater reading: only trust SAT while the heater is known to be idle.
+            return 0.0 if self._heater_output() == 0 else None
+        if heater_power == 0:
+            return 0.0
+        context = fan_airflow_context(self.coordinator, "supply")
+        airflow = calculate_airflow(context[1], context[0]) if context is not None else None
+        return heater_temperature_rise(heater_power, airflow)
+
+    def _heater_output(self) -> float | None:
+        """Return the raw heater output signal."""
+        profile = self.coordinator.config_entry.runtime_data.profile
+        if profile.power_registers is None or not profile.power_registers.heater_output:
+            return 0.0
+        register = profile.registry.get(profile.power_registers.heater_output)
+        value = self.coordinator.get_modbus_data(register) if register is not None else None
+        return None if value is None else float(value)
+
+    @property
+    def available(self) -> bool:
+        """Return whether the inputs give a meaningful efficiency right now."""
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the heat recovery efficiency in %."""
+        if self.coordinator.data is None:
+            return None
+        return calculate_heat_recovery_efficiency(
+            self._temperature("REG_SENSOR_OAT"),
+            self._temperature("REG_SENSOR_SAT"),
+            self._temperature("REG_SENSOR_PDM_EAT_VALUE"),
+            self._heater_rise(),
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, float | None]:
+        """Expose the reheater correction and heat exchanger output used for the value."""
+        if self.coordinator.data is None:
+            return {}
+        heater_rise = self._heater_rise()
+        attributes: dict[str, float | None] = {
+            "reheater_correction_k": None if heater_rise is None else round(heater_rise, 1),
+        }
+        if (register := self.coordinator.config_entry.runtime_data.profile.registry.get("REG_OUTPUT_Y2_ANALOG")) is not None:
+            attributes["heat_exchanger_output"] = self.coordinator.get_modbus_data(register)
+        return attributes
 
 
 class SystemairEnergySensor(SystemairEntity, RestoreSensor):

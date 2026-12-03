@@ -427,6 +427,9 @@
             "efficiency_temperature_sensor_eft": {
                 "name": "Efficiency temperature sensor (EFT)"
             },
+            "heat_recovery_efficiency": {
+                "name": "Heat recovery efficiency"
+            },
             "supply_air_temperature": {
                 "name": "Supply air temperature"
             },

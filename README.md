@@ -22,6 +22,7 @@ This integration was tested with SAVE VSR 300 and VSR 500 models. Legacy Residen
     *   **Web API (HTTP)** - SAVE via Systemair SAVECONNECT 2.0 IAM module
     *   **HomeSolution / SAVE CONNECT (Cloud)** - SAVE via a Systemair cloud account (**Experimental**)
 *   **Climate Control:** Full control over HVAC modes (Off, Fan Only, Heat, Cool), target temperature, fan speed, and preset modes (Auto, Manual, Away, Holiday, etc.).
+*   **Heat Recovery Efficiency:** Calculates how much heat the exchanger recovers from the outdoor, supply and extract air temperatures, corrected for the reheater.
 *   **Estimated Airflow:** Calculates supply and extract airflow from the live fan output percentage and the selected model's maximum airflow, or from a user-configured installed maximum airflow.
 *   **Estimated Power and Energy:** Calculates supply fan, extract fan, and total power consumption from live unit outputs and model specifications, then integrates those power estimates over time for energy tracking in Home Assistant.
 *   **Advanced Configuration Controls:** Directly configure key operational parameters from Home Assistant, including:
@@ -216,6 +217,7 @@ Over Modbus TCP and Serial, SAVE units are asked for the model name they store i
 *   **Humidity:** Extract Air Relative Humidity.
 *   **Fan Speeds:** Supply & Extract Air Fan RPM, Supply & Extract Air Fan Regulated Speed (%).
 *   **Heater:** Heater Output Value (%).
+*   **Heat Recovery Efficiency:** Heat exchanger temperature efficiency (%), calculated as (supply − outdoor) / (extract − outdoor). The unit has no efficiency register, and the "Efficiency temperature sensor (EFT)" entity is only the raw reading of an optional accessory sensor. Because the supply air sensor sits after the reheater, the heater's estimated temperature rise (heater power ÷ supply airflow) is subtracted first. The sensor is unavailable when the extract/outdoor difference is under 5 K, when the heater is running and its rise can't be estimated, or when the result is implausible. Attributes show the reheater correction and the heat exchanger output, since a throttled rotor lowers the measured value on purpose.
 *   **Estimated Airflow:** Supply and Extract Airflow (m³/h), calculated as the live fan output percentage multiplied by the selected model's maximum airflow. A separately measured or commissioned maximum can be configured for each side.
 *   **Estimated Power:** Supply Fan, Extract Fan, Heater, and Total Power (W), calculated from the selected model's fan and heater specifications together with live fan and heater output values. Heater power is the model's rated electric heater power multiplied by the heater TRIAC output (%), and is only created for models with an electric heater.
 *   **Estimated Energy:** Supply Fan, Extract Fan, Heater, and Total Energy (kWh), accumulated by integrating the corresponding estimated power values over time. These are `total_increasing` energy sensors, so they can be added to the Energy dashboard (for example Heater Energy as an individual device).
