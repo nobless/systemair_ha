@@ -1,16 +1,20 @@
 """Alarm read blocks and sensor values checked against the SAVE Modbus variable list."""
 
-# ruff: noqa: S101
+# ruff: noqa: S101, SLF001
 
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import PropertyMock, patch
 
 from homeassistant.const import UnitOfTime
 
 from custom_components.systemair import sensor as sensor_module
+from custom_components.systemair.entity import SystemairEntity
 from custom_components.systemair.modbus import alarm_log_registers, alarm_parameters
 from custom_components.systemair.profiles.save import (
+    SAVE_PROFILE,
     SAVE_READ_BLOCKS_ALARM_DETAILS,
     SAVE_READ_BLOCKS_ALARM_HISTORY,
     SAVE_READ_BLOCKS_BASE,
@@ -98,3 +102,28 @@ class SensorValueTest(unittest.TestCase):
         ):
             assert descriptions[key].suggested_display_precision == 0, key
         assert descriptions["filter_remaining_time"].suggested_unit_of_measurement == UnitOfTime.DAYS
+
+
+class AlarmDetailAvailabilityTest(unittest.TestCase):
+    """Alarm detail sensors are unavailable, not Unknown, while their registers aren't polled."""
+
+    def _alarm_sensor(self, short: str, *, details_enabled: bool) -> sensor_module.SystemairSensor:
+        entity = sensor_entity(f"alarm_{short.lower()}", 0)
+        coordinator = entity.coordinator
+        coordinator.alarm_details_enabled = details_enabled
+        coordinator.last_update_success = True
+        coordinator.config_entry = SimpleNamespace(runtime_data=SimpleNamespace(profile=SAVE_PROFILE), data={})
+        entity._is_homesolution = False
+        return entity
+
+    def test_detail_alarm_unavailable_when_option_off(self) -> None:
+        """A filter alarm read from 15142 is unavailable with alarm details off."""
+        assert self._alarm_sensor("REG_ALARM_FILTER_ALARM", details_enabled=False)._needs_alarm_details() is True
+        with patch.object(SystemairEntity, "available", new_callable=PropertyMock, return_value=True):
+            assert self._alarm_sensor("REG_ALARM_FILTER_ALARM", details_enabled=False).available is False
+            assert self._alarm_sensor("REG_ALARM_FILTER_ALARM", details_enabled=True).available is True
+
+    def test_type_flags_stay_available(self) -> None:
+        """Alarm type flags come from the base poll, so the option doesn't hide them."""
+        with patch.object(SystemairEntity, "available", new_callable=PropertyMock, return_value=True):
+            assert self._alarm_sensor("REG_ALARM_TYPE_C", details_enabled=False).available is True

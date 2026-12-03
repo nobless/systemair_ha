@@ -4,11 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import isfinite
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.climate.const import FAN_HIGH, FAN_LOW, FAN_MEDIUM, FAN_OFF
 
+from .modbus import parameter_map
+
+if TYPE_CHECKING:
+    from .coordinator import SystemairDataUpdateCoordinator
+
 MANUAL_USER_MODE = 1
+# REG_USERMODE_HMI_CHANGE_REQUEST value that switches the unit to Manual.
+MANUAL_MODE_REQUEST = 2
 MAX_ACTUAL_FAN_LEVEL = 7
 FAN_LEVEL_TO_MODE = {
     0: FAN_OFF,
@@ -87,3 +94,16 @@ def resolve_fan_state(
         return FanState(running=False, fan_mode=FAN_OFF)
 
     return FanState(running=running, fan_mode=fan_mode_from_level(effective_level))
+
+
+async def async_set_manual_fan_level(coordinator: SystemairDataUpdateCoordinator, level: int) -> None:
+    """
+    Run the fans at a manual level, leaving Auto or a timed mode first.
+
+    The unit only uses REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF in Manual mode, so
+    writing it alone in Auto changes nothing on the fans.
+    """
+    mode = coordinator.get_modbus_data(parameter_map["REG_USERMODE_MODE"])
+    if mode is None or int(mode) != MANUAL_USER_MODE:
+        await coordinator.set_modbus_data(parameter_map["REG_USERMODE_HMI_CHANGE_REQUEST"], MANUAL_MODE_REQUEST)
+    await coordinator.set_modbus_data(parameter_map["REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF"], level)

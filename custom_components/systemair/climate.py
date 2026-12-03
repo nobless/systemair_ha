@@ -43,7 +43,7 @@ from .const import (
 )
 from .coordinator import SystemairDataUpdateCoordinator
 from .entity import SystemairEntity
-from .fan_state import MANUAL_USER_MODE, FanState, resolve_fan_state
+from .fan_state import MANUAL_USER_MODE, FanState, async_set_manual_fan_level, resolve_fan_state
 from .modbus import parameter_map
 from .profiles import DEVICE_PROFILE_LEGACY_D24810
 
@@ -221,7 +221,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
     async def async_turn_on(self, **_kwargs: Any) -> None:
         """Turn the entity on."""
         try:
-            await self.coordinator.set_modbus_data(parameter_map["REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF"], 2)
+            await async_set_manual_fan_level(self.coordinator, 2)
         except (asyncio.exceptions.TimeoutError, ConnectionError) as exc:
             raise HomeAssistantError from exc
         finally:
@@ -230,7 +230,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Turn the entity off."""
         try:
-            await self.coordinator.set_modbus_data(parameter_map["REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF"], 0)
+            await async_set_manual_fan_level(self.coordinator, 0)
         except (asyncio.exceptions.TimeoutError, ConnectionError) as exc:
             raise HomeAssistantError from exc
         finally:
@@ -315,7 +315,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
         """Set new target fan mode."""
         mode = FAN_MODE_TO_VALUE_MAP[fan_mode]
         try:
-            await self.coordinator.set_modbus_data(parameter_map["REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF"], mode)
+            await async_set_manual_fan_level(self.coordinator, mode)
         except (asyncio.exceptions.TimeoutError, ConnectionError) as exc:
             raise HomeAssistantError from exc
         finally:

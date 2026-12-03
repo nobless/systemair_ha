@@ -281,6 +281,12 @@
                             "away": "Отсутствие",
                             "holiday": "Отпуск"
                         }
+                    },
+                    "eco_mode": {
+                        "name": "Режим ECO"
+                    },
+                    "eco_mode_active": {
+                        "name": "Режим ECO активен"
                     }
                 }
             }

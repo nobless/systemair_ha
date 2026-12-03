@@ -20,7 +20,7 @@ from .const import (
     PRESET_MODE_REFRESH,
 )
 from .entity import SystemairEntity
-from .fan_state import FanState, coerce_fan_level, resolve_fan_state
+from .fan_state import FanState, async_set_manual_fan_level, coerce_fan_level, resolve_fan_state
 from .modbus import parameter_map
 from .profiles import DEVICE_PROFILE_SAVE
 
@@ -145,9 +145,24 @@ class SystemairFan(SystemairEntity, FanEntity):
             return None
         return VALUE_TO_PRESET_MODE_MAP.get(int(mode), PRESET_MODE_MANUAL)
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Show whether ECO mode is enabled and currently active on the unit."""
+        enabled = self.coordinator.get_modbus_data(parameter_map["REG_ECO_MODE_ON_OFF"])
+        active = self.coordinator.get_modbus_data(parameter_map["REG_ECO_MODE_ACTIVE"])
+        if enabled is None and active is None:
+            return None
+        return {
+            "eco_mode": None if enabled is None else bool(enabled),
+            "eco_mode_active": None if active is None else bool(active),
+        }
+
     async def _write(self, short: str, value: int) -> None:
         try:
-            await self.coordinator.set_modbus_data(parameter_map[short], value)
+            if short == "REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF":
+                await async_set_manual_fan_level(self.coordinator, value)
+            else:
+                await self.coordinator.set_modbus_data(parameter_map[short], value)
         except (asyncio.exceptions.TimeoutError, ConnectionError) as exc:
             raise HomeAssistantError from exc
         finally:

@@ -444,12 +444,15 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         return self.data
 
+    @property
+    def alarm_details_enabled(self) -> bool:
+        """Return whether polls include the per-alarm detail registers."""
+        return self.config_entry.options.get(CONF_ENABLE_ALARM_DETAILS, default_enable_alarm_details(is_webapi=self._is_webapi))
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Update data via library."""
         try:
-            enable_alarm_details = self.config_entry.options.get(
-                CONF_ENABLE_ALARM_DETAILS, default_enable_alarm_details(is_webapi=self._is_webapi)
-            )
+            enable_alarm_details = self.alarm_details_enabled
             enable_alarm_history = self.config_entry.options.get(
                 CONF_ENABLE_ALARM_HISTORY, default_enable_alarm_history(is_webapi=self._is_webapi)
             )
