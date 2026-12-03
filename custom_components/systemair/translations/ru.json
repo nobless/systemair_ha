@@ -76,6 +76,7 @@
         "step": {
             "init": {
                 "title": "Настройки Systemair",
+                "description": "Модель, которую сообщает установка: {detected_model}",
                 "data": {
                     "model": "Модель устройства",
                     "supply_airflow_max": "Установленный максимум притока",

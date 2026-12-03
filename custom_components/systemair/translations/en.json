@@ -76,6 +76,7 @@
         "step": {
             "init": {
                 "title": "Systemair Settings",
+                "description": "Model reported by the unit: {detected_model}",
                 "data": {
                     "model": "Ventilation Unit Model",
                     "supply_airflow_max": "Installed maximum supply airflow",

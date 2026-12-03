@@ -749,6 +749,8 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
 
         default_model = self.config_entry.options.get(CONF_MODEL, self.config_entry.data.get(CONF_MODEL, "VSR 300"))
         api_type = self.config_entry.data.get(CONF_API_TYPE)
+        runtime_data = getattr(self.config_entry, "runtime_data", None)
+        detected_model = getattr(runtime_data, "detected_model", None)
         profile = get_device_profile(self.config_entry.data.get(CONF_DEVICE_PROFILE))
         model_options = list(dict.fromkeys((*profile.model_options, default_model)))
 
@@ -809,4 +811,5 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(schema_dict),
+            description_placeholders={"detected_model": detected_model or "-"},
         )

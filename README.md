@@ -177,6 +177,10 @@ The primary entity for controlling the unit.
 *   **Preset Modes:** `Auto`, `Manual`, `Crowded`, `Refresh`, `Fireplace`, `Away`, `Holiday`.
 *   **Controls:** Target Temperature, Current Temperature, Current Humidity.
 
+#### Model identification
+
+Over Modbus TCP and Serial, SAVE units are asked for the model name they store in holding registers 8021–8030. When the unit reports one, it appears as the model ID on the device page and in the integration options, and a warning is logged if it doesn't match the model you selected. Airflow and power estimates keep using the selected model, because the reported name doesn't include variants such as L/R or heater size.
+
 #### Sensors
 
 *   **Temperatures:** Outside Air, Supply Air, Extract Air, Overheat Sensor.
