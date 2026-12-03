@@ -1,0 +1,154 @@
+blueprint:
+  name: Systemair - Low power mode when electricity is expensive
+  description: >-
+    When an electricity price sensor is above a threshold, lowers consumption on
+    the Systemair unit: turns ECO mode on (if it is off), sets the fan to the
+    lowest speed, and raises the ECO temperature offset by a set amount. When the
+    price falls back below the restore level, the previous ECO state, ECO offset,
+    fan mode and speed are put back.
+
+
+    The saved settings live in the running automation. If Home Assistant
+    restarts while low power mode is on, the unit stays in low power mode until
+    you change it back.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/low_power_mode.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    eco_switch:
+      name: ECO mode switch
+      selector:
+        entity:
+          domain: switch
+          integration: systemair
+    eco_offset:
+      name: ECO temperature offset
+      selector:
+        entity:
+          domain: number
+          integration: systemair
+    price_sensor:
+      name: Electricity price sensor
+      description: Any numeric sensor with the current price per kWh.
+      selector:
+        entity:
+          domain: sensor
+    high_price:
+      name: Enter low power mode above
+      default: 0.25
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.001
+          mode: box
+    restore_price:
+      name: Restore settings below
+      default: 0.20
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.001
+          mode: box
+    offset_increase:
+      name: Raise the ECO temperature offset by
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 10
+          step: 0.5
+          unit_of_measurement: °C
+          mode: box
+    high_for:
+      name: Price must stay high for
+      default:
+        minutes: 5
+      selector:
+        duration:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  fan_entity: !input fan_entity
+  eco_switch: !input eco_switch
+  eco_offset: !input eco_offset
+  restore_price: !input restore_price
+  offset_increase: !input offset_increase
+
+trigger:
+  - platform: numeric_state
+    entity_id: !input price_sensor
+    above: !input high_price
+    for: !input high_for
+
+condition:
+  - condition: template
+    value_template: "{{ states(eco_offset) not in ['unknown', 'unavailable'] }}"
+
+action:
+  - variables:
+      saved_eco: "{{ is_state(eco_switch, 'on') }}"
+      saved_offset: "{{ states(eco_offset) | float(0) }}"
+      saved_preset: "{{ state_attr(fan_entity, 'preset_mode') }}"
+      saved_percentage: "{{ state_attr(fan_entity, 'percentage') | int(0) }}"
+  - if:
+      - condition: template
+        value_template: "{{ not saved_eco }}"
+    then:
+      - action: switch.turn_on
+        target:
+          entity_id: !input eco_switch
+  - action: number.set_value
+    target:
+      entity_id: !input eco_offset
+    data:
+      value: "{{ (saved_offset + offset_increase) | round(1) }}"
+  - action: fan.set_percentage
+    target:
+      entity_id: !input fan_entity
+    data:
+      percentage: 33
+  - wait_for_trigger:
+      - platform: numeric_state
+        entity_id: !input price_sensor
+        below: "{{ restore_price }}"
+    continue_on_timeout: false
+  - if:
+      - condition: template
+        value_template: "{{ not saved_eco }}"
+    then:
+      - action: switch.turn_off
+        target:
+          entity_id: !input eco_switch
+  - action: number.set_value
+    target:
+      entity_id: !input eco_offset
+    data:
+      value: "{{ saved_offset }}"
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ saved_preset == 'manual' and saved_percentage > 0 }}"
+        sequence:
+          - action: fan.set_percentage
+            target:
+              entity_id: !input fan_entity
+            data:
+              percentage: "{{ saved_percentage }}"
+    default:
+      - action: fan.set_preset_mode
+        target:
+          entity_id: !input fan_entity
+        data:
+          preset_mode: "{{ saved_preset if saved_preset in ['auto', 'crowded', 'refresh', 'fireplace', 'away', 'holiday'] else 'auto' }}"

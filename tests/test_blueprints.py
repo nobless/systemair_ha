@@ -40,6 +40,9 @@ EXAMPLE_VALUES = {
     "notify_entities": ["notify.phone"],
     "alarm_entities": ["sensor.active_alarms"],
     "air_sensor": "sensor.pm25",
+    "price_sensor": "sensor.electricity_price",
+    "eco_switch": "switch.eco_mode",
+    "eco_offset": "number.eco_mode_temperature_offset",
 }
 
 
@@ -77,7 +80,7 @@ class BlueprintTest(unittest.IsolatedAsyncioTestCase):
         self._tmp.cleanup()
 
     def test_blueprints_exist(self) -> None:
-        self.assertEqual(len(BLUEPRINTS), 8)
+        self.assertEqual(len(BLUEPRINTS), 9)
 
     async def test_each_blueprint_is_valid(self) -> None:
         for path in BLUEPRINTS:
