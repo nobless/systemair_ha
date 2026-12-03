@@ -101,11 +101,17 @@ class SystemairEntity(CoordinatorEntity[SystemairDataUpdateCoordinator]):
         if runtime_data.configuration_url:
             device_info.configuration_url = runtime_data.configuration_url
 
-        # The Web API reports the IAM's MAC. As a connection it links this device
-        # to the one a router integration keeps for the same IAM, and lets DHCP
-        # discovery keep the IP address of the entry up to date.
-        if mac := device_mac(getattr(runtime_data, "mac_address", None)):
-            device_info.connections = {(CONNECTION_NETWORK_MAC, mac)}
+        # The Web API reports the IAM's MAC, and a Modbus entry can name the IAM
+        # and the Modbus host (gateway or network RS485 adapter). As connections
+        # they link this device to the ones a router integration keeps for them,
+        # and let DHCP discovery keep the entry's addresses up to date.
+        macs = {
+            mac
+            for value in (getattr(runtime_data, "mac_address", None), getattr(runtime_data, "modbus_host_mac", None))
+            if (mac := device_mac(value))
+        }
+        if macs:
+            device_info.connections = {(CONNECTION_NETWORK_MAC, mac) for mac in sorted(macs)}
 
         self._attr_device_info = device_info
 

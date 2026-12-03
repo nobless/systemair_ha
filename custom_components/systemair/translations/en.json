@@ -19,10 +19,12 @@
                     "framing": "Framing",
                     "device_profile": "Device Profile",
                     "model": "Ventilation Unit Model",
+                    "modbus_host_mac": "Modbus host MAC address (optional)",
                     "iam_address": "IAM IP address (optional)",
                     "iam_mac": "IAM MAC address (optional)"
                 },
                 "data_description": {
+                    "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
                     "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }
@@ -39,10 +41,12 @@
                     "slave_id": "Slave ID",
                     "device_profile": "Device Profile",
                     "model": "Ventilation Unit Model",
+                    "modbus_host_mac": "Modbus host MAC address (optional)",
                     "iam_address": "IAM IP address (optional)",
                     "iam_mac": "IAM MAC address (optional)"
                 },
                 "data_description": {
+                    "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
                     "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }
@@ -79,10 +83,12 @@
                     "port": "Port",
                     "slave_id": "Slave ID",
                     "framing": "Framing",
+                    "modbus_host_mac": "Modbus host MAC address (optional)",
                     "iam_address": "IAM IP address (optional)",
                     "iam_mac": "IAM MAC address (optional)"
                 },
                 "data_description": {
+                    "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
                     "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }
@@ -97,10 +103,12 @@
                     "parity": "Parity",
                     "stopbits": "Stop Bits",
                     "slave_id": "Slave ID",
+                    "modbus_host_mac": "Modbus host MAC address (optional)",
                     "iam_address": "IAM IP address (optional)",
                     "iam_mac": "IAM MAC address (optional)"
                 },
                 "data_description": {
+                    "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
                     "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }

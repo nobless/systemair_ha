@@ -41,6 +41,7 @@ CONF_DEVICE_NAME = "device_name"
 # the device to the IAM's network device (MAC connection, configuration URL).
 CONF_IAM_ADDRESS = "iam_address"
 CONF_IAM_MAC = "iam_mac"
+CONF_MODBUS_HOST_MAC = "modbus_host_mac"
 
 DEFAULT_PORT = 502
 DEFAULT_SLAVE_ID = 1
