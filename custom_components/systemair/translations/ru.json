@@ -439,6 +439,9 @@
             "efficiency_temperature_sensor_eft": {
                 "name": "Датчик температуры эффективности (EFT)"
             },
+            "heat_recovery_power": {
+                "name": "Мощность рекуперации"
+            },
             "heat_recovery_efficiency": {
                 "name": "Эффективность рекуперации"
             },

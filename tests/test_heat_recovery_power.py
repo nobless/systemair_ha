@@ -1,0 +1,89 @@
+"""Tests for the calculated heat recovery power sensor and the bundled dashboard card."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from custom_components.systemair.profiles.save import SAVE_PROFILE
+from custom_components.systemair.sensor import (
+    HEAT_RECOVERY_POWER_SENSOR,
+    SystemairHeatRecoveryPowerSensor,
+    calculate_recovered_heat_power,
+)
+
+CARD = Path(__file__).parent.parent / "custom_components" / "systemair" / "frontend" / "systemair-airflow-card.js"
+
+
+class FakeCoordinator:
+    """Minimal coordinator exposing register values by short name."""
+
+    def __init__(self, model: str, values: dict[str, float | None]) -> None:
+        """Store the model and fake register values."""
+        self.data = {}
+        self.config_entry = SimpleNamespace(options={}, runtime_data=SimpleNamespace(model=model, profile=SAVE_PROFILE))
+        self._values = values
+
+    def get_modbus_data(self, register: object) -> float | None:
+        """Return a fake register value."""
+        return self._values.get(register.short)
+
+
+def power_sensor(model: str, **values: float | None) -> SystemairHeatRecoveryPowerSensor:
+    """Create the sensor without Home Assistant entity initialization."""
+    entity = SystemairHeatRecoveryPowerSensor.__new__(SystemairHeatRecoveryPowerSensor)
+    entity.coordinator = FakeCoordinator(model, values)
+    entity.entity_description = HEAT_RECOVERY_POWER_SENSOR
+    return entity
+
+
+class RecoveredHeatCalculationTest(unittest.TestCase):
+    """Recovered heat is airflow x heat capacity of air x supply-side temperature rise."""
+
+    def test_typical_winter_reading(self) -> None:
+        """186 m³/h warmed from 1.1 °C to 18.7 °C is about 1.1 kW."""
+        assert calculate_recovered_heat_power(186, 1.1, 18.7) == 1097  # noqa: S101, PLR2004
+
+    def test_heater_rise_is_not_recovered_heat(self) -> None:
+        """The reheater's share of the supply temperature is taken off first."""
+        assert calculate_recovered_heat_power(300, 0.0, 20.0, heater_rise_k=5.0) == 1508  # noqa: S101, PLR2004
+
+    def test_summer_cooling_recovery_is_negative(self) -> None:
+        """Cooling the incoming air gives a negative value."""
+        assert calculate_recovered_heat_power(200, 30.0, 26.0) < 0  # noqa: S101
+
+    def test_missing_input_or_stopped_fan(self) -> None:
+        """Missing inputs are unknown, a stopped fan recovers nothing."""
+        assert calculate_recovered_heat_power(None, 0.0, 20.0) is None  # noqa: S101
+        assert calculate_recovered_heat_power(200, 0.0, 20.0, heater_rise_k=None) is None  # noqa: S101
+        assert calculate_recovered_heat_power(0, 0.0, 20.0) == 0.0  # noqa: S101
+
+
+class RecoveredHeatSensorTest(unittest.TestCase):
+    """The sensor reads airflow and temperatures from the coordinator."""
+
+    def test_vtr_250_with_idle_heater(self) -> None:
+        """VTR 250/B at 50 % supply fan, heater idle."""
+        sensor = power_sensor(
+            "VTR 250/B L 1000W",
+            REG_OUTPUT_SAF=50,
+            REG_SENSOR_OAT=0.0,
+            REG_SENSOR_SAT=18.0,
+            REG_SENSOR_PDM_EAT_VALUE=22.0,
+            REG_PWM_TRIAC_OUTPUT=0,
+        )
+        value = sensor.native_value
+        assert value is not None  # noqa: S101
+        assert value > 0  # noqa: S101
+        assert sensor.extra_state_attributes["reheater_correction_k"] == 0.0  # noqa: S101
+
+
+class AirflowCardTest(unittest.TestCase):
+    """The dashboard card ships with the integration and uses existing translation keys."""
+
+    def test_card_is_bundled(self) -> None:
+        """The card file exists and registers its element."""
+        text = CARD.read_text(encoding="utf-8")
+        assert "customElements.define(CARD_TYPE" in text  # noqa: S101
+        assert '"heat_recovery_power"' in text  # noqa: S101

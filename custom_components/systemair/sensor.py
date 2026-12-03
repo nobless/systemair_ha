@@ -213,6 +213,28 @@ def calculate_heat_recovery_efficiency(
     return round(min(max(efficiency, 0.0), 100.0), 1)
 
 
+def calculate_recovered_heat_power(
+    airflow_m3h: float | None,
+    outdoor_c: float | None,
+    supply_c: float | None,
+    heater_rise_k: float | None = 0.0,
+) -> float | None:
+    """
+    Return the heat the exchanger adds to the supply air, in watts.
+
+    power = airflow x volumetric heat capacity of air x (supply after exchanger - outdoor)
+
+    The value is negative when the exchanger cools the supply air (summer
+    cooling recovery). Returns None when an input is missing.
+    """
+    if airflow_m3h is None or outdoor_c is None or supply_c is None or heater_rise_k is None:
+        return None
+    if airflow_m3h <= 0:
+        return 0.0
+    delta_k = float(supply_c) - heater_rise_k - float(outdoor_c)
+    return round(float(airflow_m3h) / 3600 * AIR_VOLUMETRIC_HEAT_CAPACITY * delta_k)
+
+
 def calculate_airflow(max_airflow_m3h: float | None, fan_output_percentage: float | None) -> int | None:
     """Estimate whole-unit airflow from the live fan output percentage."""
     if max_airflow_m3h is None or fan_output_percentage is None:
@@ -252,6 +274,15 @@ HEAT_RECOVERY_EFFICIENCY_SENSOR = SensorEntityDescription(
     key="heat_recovery_efficiency",
     translation_key="heat_recovery_efficiency",
     native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
+    state_class=SensorStateClass.MEASUREMENT,
+    suggested_display_precision=0,
+)
+
+HEAT_RECOVERY_POWER_SENSOR = SensorEntityDescription(
+    key="heat_recovery_power",
+    translation_key="heat_recovery_power",
+    device_class=SensorDeviceClass.POWER,
+    native_unit_of_measurement=UnitOfPower.WATT,
     state_class=SensorStateClass.MEASUREMENT,
     suggested_display_precision=0,
 )
@@ -732,6 +763,11 @@ async def async_setup_entry(
     temperature_registers = [profile.registry.get(key) for key in HEAT_RECOVERY_TEMPERATURE_REGISTERS]
     if all(register is not None and coordinator.supports_modbus_data(register) for register in temperature_registers):
         entities.append(SystemairHeatRecoveryEfficiencySensor(coordinator=coordinator, entity_description=HEAT_RECOVERY_EFFICIENCY_SENSOR))
+        has_supply_airflow = profile.power_registers is not None and any(
+            desc.fan_side == "supply" for desc in airflow_sensor_descriptions(entry.runtime_data.model, profile)
+        )
+        if has_supply_airflow:
+            entities.append(SystemairHeatRecoveryPowerSensor(coordinator=coordinator, entity_description=HEAT_RECOVERY_POWER_SENSOR))
 
     async_add_entities(entities)
 
@@ -1139,6 +1175,42 @@ class SystemairHeatRecoveryEfficiencySensor(SystemairEntity, SensorEntity):
         if (register := self.coordinator.config_entry.runtime_data.profile.registry.get("REG_OUTPUT_Y2_ANALOG")) is not None:
             attributes["heat_exchanger_output"] = self.coordinator.get_modbus_data(register)
         return attributes
+
+
+class SystemairHeatRecoveryPowerSensor(SystemairHeatRecoveryEfficiencySensor):
+    """
+    Heat the exchanger hands to the supply air, calculated from the unit's sensors.
+
+    Uses the estimated supply airflow and the supply air temperature with the
+    reheater's rise taken off, so the electric heater never counts as recovered heat.
+    """
+
+    def _supply_airflow(self) -> int | None:
+        context = fan_airflow_context(self.coordinator, "supply")
+        return calculate_airflow(context[1], context[0]) if context is not None else None
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the recovered heat power in W."""
+        if self.coordinator.data is None:
+            return None
+        return calculate_recovered_heat_power(
+            self._supply_airflow(),
+            self._temperature("REG_SENSOR_OAT"),
+            self._temperature("REG_SENSOR_SAT"),
+            self._heater_rise(),
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, float | None]:
+        """Expose the airflow and reheater correction used for the value."""
+        if self.coordinator.data is None:
+            return {}
+        heater_rise = self._heater_rise()
+        return {
+            "supply_airflow_m3h": self._supply_airflow(),
+            "reheater_correction_k": None if heater_rise is None else round(heater_rise, 1),
+        }
 
 
 class SystemairEnergySensor(SystemairEntity, RestoreSensor):

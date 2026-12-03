@@ -23,6 +23,7 @@ This integration was tested with SAVE VSR 300 and VSR 500 models. Legacy Residen
     *   **HomeSolution / SAVE CONNECT (Cloud)** - SAVE via a Systemair cloud account (**Experimental**)
 *   **Climate Control:** Full control over HVAC modes (Off, Fan Only, Heat, Cool), target temperature, fan speed, and preset modes (Auto, Manual, Away, Holiday, etc.).
 *   **Heat Recovery Efficiency:** Calculates how much heat the exchanger recovers from the outdoor, supply and extract air temperatures, corrected for the reheater.
+*   **Heat Recovery Power:** Heat the exchanger adds to the supply air (W), calculated as supply airflow (m³/h) ÷ 3600 × 1206 J/(m³·K) × (supply − reheater rise − outdoor). It is negative when the rotor cools the incoming air in summer. Created when the model's maximum airflow is known.
 *   **Estimated Airflow:** Calculates supply and extract airflow from the live fan output percentage and the selected model's maximum airflow, or from a user-configured installed maximum airflow.
 *   **Estimated Power and Energy:** Calculates supply fan, extract fan, and total power consumption from live unit outputs and model specifications, then integrates those power estimates over time for energy tracking in Home Assistant.
 *   **Advanced Configuration Controls:** Directly configure key operational parameters from Home Assistant, including:
@@ -260,6 +261,30 @@ Over Modbus TCP and Serial, SAVE units are asked for the model name they store i
 *   **Defrosting Mode:** Configure the aggressiveness of the defrosting cycle (Soft, Normal, Hard).
 
 ## Lovelace Cards
+
+### Airflow diagram card (built in)
+
+The integration ships a dashboard card that draws the unit with its four air paths (outdoor, exhaust, extract, supply) and fills it with live values: temperatures and the temperature setpoint, extract humidity, fan output and airflow, rotor efficiency and output, reheater output and state, recovered heat, total power, ECO offset, and the current mode. Click a value to open its entity.
+
+![Airflow diagram card](docs/images/airflow-card.png)
+
+No download or dashboard resource is needed: the card is loaded automatically once the integration is set up (reload the browser after updating). Add it from the card picker ("Systemair airflow") or with YAML:
+
+```yaml
+type: custom:systemair-airflow-card
+```
+
+Options, all optional:
+
+| Option | Description |
+| --- | --- |
+| `title` | Heading above the diagram. |
+| `device_id` | The Systemair device to show, when you have more than one. Defaults to the first one. |
+| `entities` | Overrides for single values, for example `exhaust_temperature: sensor.my_exhaust_sensor`. Keys: `outdoor_temperature`, `supply_temperature`, `extract_temperature`, `exhaust_temperature`, `extract_humidity`, `supply_fan`, `extract_fan`, `supply_airflow`, `extract_airflow`, `recovery_efficiency`, `rotor_output`, `recovered_power`, `total_power`, `heater_output`, `heater_active`, `eco_active`, `eco_offset`, `climate`. |
+
+The exhaust temperature comes from the optional EFT accessory sensor when it is fitted and its "Efficiency temperature sensor (EFT)" entity is enabled. Without it, the temperature is estimated from the extract temperature and the recovered heat, and shown with "≈". The temperature setpoint is shown at the supply air; in room or extract air control mode it is the room or extract target.
+
+### Systemair Lovelace Cards
 
 To get the best experience, it is recommended to also install the [Systemair Lovelace Cards](https://github.com/AN3Orik/systemair-lovelace) pack, which provides specific way to display some information from integration (example: alarm history).
 

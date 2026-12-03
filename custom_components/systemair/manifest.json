@@ -9,6 +9,8 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "frontend",
+    "http",
     "modbus"
   ],
   "dhcp": [
@@ -24,5 +26,5 @@
     "beautifulsoup4",
     "websocket-client"
   ],
-  "version": "1.0.38"
+  "version": "1.0.39"
 }

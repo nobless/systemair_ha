@@ -1,0 +1,446 @@
+/**
+ * Systemair airflow card.
+ *
+ * A schematic of a Systemair SAVE unit with its four air paths (outdoor,
+ * exhaust, extract, supply), fans, rotary heat exchanger and reheater, filled
+ * with live values from the Systemair integration. Served by the integration
+ * itself, so no extra resource has to be added to the dashboard.
+ *
+ *   type: custom:systemair-airflow-card
+ *   device_id: <optional, the first Systemair unit by default>
+ *   title: <optional>
+ *   entities:            # optional per-value overrides
+ *     exhaust_temperature: sensor.my_exhaust_sensor
+ */
+
+const CARD_TYPE = "systemair-airflow-card";
+const PLATFORM = "systemair";
+
+// Card value -> [entity domain, integration translation key].
+const ENTITY_KEYS = {
+  outdoor_temperature: ["sensor", "outside_air_temperature"],
+  supply_temperature: ["sensor", "supply_air_temperature"],
+  extract_temperature: ["sensor", "extract_air_temperature"],
+  // The optional EFT accessory sensor sits in the exhaust air after the rotor.
+  exhaust_temperature: ["sensor", "efficiency_temperature_sensor_eft"],
+  extract_humidity: ["sensor", "extract_air_relative_humidity"],
+  supply_fan: ["sensor", "meter_saf_reg_speed"],
+  extract_fan: ["sensor", "meter_eaf_reg_speed"],
+  supply_airflow: ["sensor", "supply_airflow"],
+  extract_airflow: ["sensor", "extract_airflow"],
+  recovery_efficiency: ["sensor", "heat_recovery_efficiency"],
+  rotor_output: ["sensor", "heat_exchanger_output"],
+  recovered_power: ["sensor", "heat_recovery_power"],
+  total_power: ["sensor", "total_power"],
+  heater_output: ["sensor", "heater_output_value"],
+  heater_active: ["binary_sensor", "heater_active"],
+  eco_active: ["binary_sensor", "eco_function_active"],
+  eco_offset: ["number", "eco_mode_temperature_offset"],
+  climate: ["climate", "saveconnect"],
+};
+
+const PRESET_LABELS = {
+  auto: "Auto",
+  manual: "Manual",
+  crowded: "Crowded",
+  refresh: "Refresh",
+  fireplace: "Fireplace",
+  away: "Away",
+  holiday: "Holiday",
+  cooker_hood: "Cooker hood",
+  vacuum_cleaner: "Vacuum cleaner",
+  cdi1: "CDI 1",
+  cdi2: "CDI 2",
+  cdi3: "CDI 3",
+  pressure_guard: "Pressure guard",
+};
+
+// Systemair calls the middle airflow level "Normal".
+const FAN_LABELS = { off: "Off", low: "Low", medium: "Normal", high: "High" };
+
+// Volumetric heat capacity of air, J/(m³·K), divided by 3600 s/h.
+const AIR_W_PER_M3H_K = 1206 / 3600;
+
+const SVG = `
+<svg viewBox="0 0 400 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ventilation unit airflow diagram">
+  <defs>
+    <linearGradient id="rotorFill" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="var(--sa-cold)"/>
+      <stop offset="1" stop-color="var(--sa-warm)"/>
+    </linearGradient>
+    <marker id="arrowHead" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/>
+    </marker>
+  </defs>
+
+  <!-- Column headings -->
+  <g class="heading" text-anchor="middle">
+    <text x="40" y="20" fill="var(--sa-cold)">Outdoor</text>
+    <text x="115" y="20" fill="var(--sa-exhaust)">Exhaust</text>
+    <text x="290" y="20" fill="var(--sa-warm)">Extract</text>
+    <text x="360" y="20" fill="var(--sa-supply)">Supply</text>
+  </g>
+
+  <!-- Temperatures -->
+  <g class="temp" text-anchor="middle">
+    <text id="outdoor_temperature" x="40" y="44">–</text>
+    <text id="exhaust_temperature" x="115" y="44">–</text>
+    <text id="extract_temperature" x="290" y="44">–</text>
+    <text id="supply_temperature" x="360" y="44">–</text>
+  </g>
+  <text id="setpoint" class="setpoint" x="360" y="59" text-anchor="middle"></text>
+
+  <!-- Direction arrows -->
+  <g stroke-width="4" stroke-linecap="round" marker-end="url(#arrowHead)">
+    <line x1="40" y1="68" x2="40" y2="86" stroke="var(--sa-cold)"/>
+    <line x1="115" y1="88" x2="115" y2="72" stroke="var(--sa-exhaust)"/>
+    <line x1="290" y1="68" x2="290" y2="86" stroke="var(--sa-warm)"/>
+    <line x1="360" y1="88" x2="360" y2="72" stroke="var(--sa-supply)"/>
+  </g>
+
+  <!-- Ducts, each drawn in the direction the air moves -->
+  <g fill="none" stroke-width="14" stroke-linejoin="round">
+    <path d="M40 94 V330 H150" stroke="var(--sa-cold)"/>
+    <path d="M150 250 H115 V94" stroke="var(--sa-exhaust)"/>
+    <path d="M290 94 V250 H250" stroke="var(--sa-warm)"/>
+    <path d="M250 330 H360 V94" stroke="var(--sa-warm)"/>
+  </g>
+  <g class="flow" fill="none" stroke-width="3" stroke-linecap="round">
+    <path id="flow_outdoor" d="M40 94 V330 H150"/>
+    <path id="flow_exhaust" d="M150 250 H115 V94"/>
+    <path id="flow_extract" d="M290 94 V250 H250"/>
+    <path id="flow_supply" d="M250 330 H360 V94"/>
+  </g>
+
+  <!-- Filters -->
+  <g class="filter">
+    <rect x="18" y="140" width="44" height="22" rx="2"/>
+    <path d="M22 158 L29 144 L36 158 L43 144 L50 158 L57 144"/>
+    <rect x="268" y="110" width="44" height="22" rx="2"/>
+    <path d="M272 128 L279 114 L286 128 L293 114 L300 128 L307 114"/>
+  </g>
+
+  <!-- Extract humidity -->
+  <text id="extract_humidity" class="value" x="278" y="200" text-anchor="end">–</text>
+
+  <!-- Exhaust (extract air) fan -->
+  <g class="fan" data-key="extract_fan">
+    <circle cx="115" cy="160" r="21"/>
+    <text id="extract_fan" x="115" y="165" text-anchor="middle">–</text>
+  </g>
+  <text id="extract_airflow" class="value small" x="140" y="196" text-anchor="start">–</text>
+
+  <!-- Supply fan -->
+  <g class="fan" data-key="supply_fan">
+    <circle cx="360" cy="280" r="21"/>
+    <text id="supply_fan" x="360" y="285" text-anchor="middle">–</text>
+  </g>
+  <text id="supply_airflow" class="value small" x="334" y="284" text-anchor="end">–</text>
+
+  <!-- Reheater -->
+  <g class="heater" data-key="heater_output">
+    <rect id="heater_box" x="336" y="146" width="48" height="56" rx="4"/>
+    <text id="heater_output" x="360" y="170" text-anchor="middle">–</text>
+    <text id="heater_active" x="360" y="190" text-anchor="middle">–</text>
+  </g>
+
+  <!-- Heat recovery and power -->
+  <g text-anchor="middle">
+    <text class="label" x="200" y="108">Recovered heat</text>
+    <text id="recovered_power" class="value big recovered" x="200" y="132">–</text>
+    <text class="label" x="200" y="160">Total power</text>
+    <text id="total_power" class="value" x="200" y="180">–</text>
+  </g>
+
+  <!-- Rotary heat exchanger -->
+  <g data-key="recovery_efficiency">
+    <rect x="150" y="214" width="100" height="160" rx="6" fill="url(#rotorFill)"/>
+    <text class="label light" x="200" y="234" text-anchor="middle">Efficiency</text>
+    <text id="recovery_efficiency" class="value big light" x="200" y="258" text-anchor="middle">–</text>
+    <g id="rotor_spin">
+      <path d="M200 274 A22 22 0 1 1 178 296" fill="none" stroke="var(--sa-light)" stroke-width="2.5" marker-end="url(#arrowHead)"/>
+    </g>
+    <text class="label light" x="200" y="344" text-anchor="middle">Rotor</text>
+    <text id="rotor_output" class="value light" x="200" y="364" text-anchor="middle">–</text>
+  </g>
+
+  <!-- Mode and ECO -->
+  <text id="mode" class="mode" x="165" y="412" text-anchor="middle">–</text>
+  <g id="eco" data-key="eco_offset">
+    <path class="leaf" d="M282 416 C282 402 291 396 304 396 C304 410 296 416 286 416 Z M284 414 L299 401"/>
+    <text id="eco_offset" class="value small" x="309" y="411" text-anchor="start"></text>
+  </g>
+</svg>`;
+
+const STYLE = `
+  :host {
+    --sa-cold: #3d7fd6;
+    --sa-warm: #e0583a;
+    --sa-exhaust: #8b93a1;
+    --sa-supply: #5fae4b;
+    --sa-light: #ffffff;
+    --sa-text: var(--primary-text-color, #e1e1e1);
+    --sa-muted: var(--secondary-text-color, #9b9b9b);
+    --sa-part: var(--sa-part-color, #c9ccd1);
+  }
+  ha-card { padding: 12px 12px 8px; }
+  .title { font-size: 1.1em; font-weight: 500; color: var(--sa-text); margin: 0 4px 6px; }
+  .warning { color: var(--error-color, #db4437); padding: 8px 4px; }
+  svg { display: block; width: 100%; height: auto; font-family: var(--ha-font-family-body, Roboto, sans-serif); }
+  text { fill: var(--sa-text); }
+  .heading text { font-size: 15px; font-weight: 600; }
+  .temp text { font-size: 15px; }
+  .setpoint { font-size: 11px; fill: var(--sa-warm); }
+  .label { font-size: 11px; fill: var(--sa-muted); }
+  .value { font-size: 14px; }
+  .value.small { font-size: 12px; }
+  .value.big { font-size: 20px; font-weight: 500; }
+  .recovered { fill: var(--sa-supply); }
+  .light { fill: var(--sa-light); }
+  .label.light { opacity: 0.85; }
+  .mode { font-size: 17px; font-weight: 500; }
+  .filter rect { fill: var(--sa-part); }
+  .filter path { fill: none; stroke: #6b7078; stroke-width: 1.5; }
+  .fan circle { fill: var(--sa-part); }
+  .fan text, .heater text { font-size: 13px; fill: #22252a; }
+  .heater rect { fill: var(--sa-part); }
+  .heater.on rect { fill: #f3c4b6; }
+  .heater.on text { fill: #b3261e; font-weight: 500; }
+  .leaf { fill: var(--sa-supply); stroke: #2f6b25; stroke-width: 1.2; }
+  #eco.off { opacity: 0.25; }
+  #eco.hidden { display: none; }
+  .flow path { stroke: rgba(255, 255, 255, 0.45); stroke-dasharray: 2 16; animation: sa-flow linear infinite; animation-duration: 0s; }
+  .flow path.still { animation: none; opacity: 0; }
+  @keyframes sa-flow { to { stroke-dashoffset: -36; } }
+  #rotor_spin { transform-origin: 200px 296px; transform-box: view-box; }
+  #rotor_spin.spinning { animation: sa-spin linear infinite; }
+  @keyframes sa-spin { to { transform: rotate(360deg); } }
+  [data-entity] { cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) {
+    .flow path, #rotor_spin.spinning { animation: none; }
+  }
+`;
+
+class SystemairAirflowCard extends HTMLElement {
+  static getStubConfig() {
+    return {};
+  }
+
+  setConfig(config) {
+    this._config = config || {};
+    this._entities = null;
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+    }
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>
+      ${this._config.title ? `<div class="title"></div>` : ""}
+      <div class="warning" hidden></div>
+      ${SVG}
+    </ha-card>`;
+    if (this._config.title) {
+      this.shadowRoot.querySelector(".title").textContent = this._config.title;
+    }
+    this.shadowRoot.querySelector("svg").addEventListener("click", (ev) => this._onClick(ev));
+    if (this._hass) {
+      this._update();
+    }
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._config) {
+      this._update();
+    }
+  }
+
+  getCardSize() {
+    return 8;
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6, rows: "auto" };
+  }
+
+  // Find this unit's entities by the integration's translation keys.
+  _resolveEntities() {
+    const registry = this._hass.entities || {};
+    const own = Object.values(registry).filter((entry) => entry.platform === PLATFORM);
+    let deviceId = this._config.device_id;
+    if (!deviceId) {
+      const climate = own.find((entry) => entry.entity_id.startsWith("climate.") && entry.device_id);
+      deviceId = climate ? climate.device_id : undefined;
+    }
+    const found = {};
+    for (const [key, [domain, translationKey]] of Object.entries(ENTITY_KEYS)) {
+      const match = own.find(
+        (entry) =>
+          entry.device_id === deviceId &&
+          entry.translation_key === translationKey &&
+          entry.entity_id.startsWith(`${domain}.`)
+      );
+      if (match) {
+        found[key] = match.entity_id;
+      }
+    }
+    return { ...found, ...(this._config.entities || {}) };
+  }
+
+  _state(key) {
+    const entityId = this._entities[key];
+    return entityId ? this._hass.states[entityId] : undefined;
+  }
+
+  _number(key) {
+    const state = this._state(key);
+    if (!state) return undefined;
+    const value = parseFloat(state.state);
+    return Number.isFinite(value) ? value : undefined;
+  }
+
+  _formatNumber(value, digits) {
+    if (value === undefined) return "–";
+    const locale = this._hass.locale?.language || this._hass.language || undefined;
+    try {
+      return value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    } catch (_err) {
+      return value.toFixed(digits);
+    }
+  }
+
+  _format(key, digits, unit) {
+    const value = this._number(key);
+    if (value === undefined) return "–";
+    return `${this._formatNumber(value, digits)}${unit}`;
+  }
+
+  _set(id, text, entityKey) {
+    const node = this.shadowRoot.getElementById(id);
+    if (!node) return;
+    if (node.textContent !== text) node.textContent = text;
+    const entityId = this._entities[entityKey || id];
+    if (entityId) node.setAttribute("data-entity", entityId);
+    else node.removeAttribute("data-entity");
+  }
+
+  _setFlow(id, fanPercent) {
+    const path = this.shadowRoot.getElementById(id);
+    if (!path) return;
+    if (!fanPercent || fanPercent <= 0) {
+      path.classList.add("still");
+      return;
+    }
+    path.classList.remove("still");
+    // Faster dashes for a faster fan: 3 s per cycle at 10 %, 0.5 s at 100 %.
+    const seconds = Math.max(0.5, 3 - (Math.min(fanPercent, 100) - 10) / 36);
+    path.style.animationDuration = `${seconds.toFixed(2)}s`;
+  }
+
+  _update() {
+    if (!this.shadowRoot || !this._hass) return;
+    this._entities = this._resolveEntities();
+    const warning = this.shadowRoot.querySelector(".warning");
+    if (!this._entities.climate && !this._entities.supply_temperature) {
+      warning.textContent = "No Systemair unit found. Set device_id in the card configuration.";
+      warning.hidden = false;
+    } else {
+      warning.hidden = true;
+    }
+
+    this._set("outdoor_temperature", this._format("outdoor_temperature", 1, " °C"));
+    this._set("supply_temperature", this._format("supply_temperature", 1, " °C"));
+    this._set("extract_temperature", this._format("extract_temperature", 1, " °C"));
+    this._set("extract_humidity", this._format("extract_humidity", 0, " % RH"));
+
+    // Exhaust: a real sensor when one is configured, otherwise estimated from the
+    // heat the rotor takes out of the extract air.
+    if (this._number("exhaust_temperature") !== undefined) {
+      this._set("exhaust_temperature", this._format("exhaust_temperature", 1, " °C"));
+    } else {
+      const extract = this._number("extract_temperature");
+      const recovered = this._number("recovered_power");
+      const airflow = this._number("extract_airflow");
+      let text = "–";
+      if (extract !== undefined && recovered !== undefined && airflow) {
+        text = `≈${this._formatNumber(extract - recovered / (airflow * AIR_W_PER_M3H_K), 1)} °C`;
+      }
+      this._set("exhaust_temperature", text, "recovered_power");
+    }
+
+    const climate = this._state("climate");
+    const target = climate ? parseFloat(climate.attributes.temperature) : NaN;
+    this._set("setpoint", Number.isFinite(target) ? `Set ${this._formatNumber(target, 0)} °C` : "", "climate");
+
+    const supplyFan = this._number("supply_fan");
+    const extractFan = this._number("extract_fan");
+    this._set("supply_fan", this._format("supply_fan", 0, " %"));
+    this._set("extract_fan", this._format("extract_fan", 0, " %"));
+    this._set("supply_airflow", this._format("supply_airflow", 0, " m³/h"));
+    this._set("extract_airflow", this._format("extract_airflow", 0, " m³/h"));
+    this._setFlow("flow_outdoor", supplyFan);
+    this._setFlow("flow_supply", supplyFan);
+    this._setFlow("flow_extract", extractFan);
+    this._setFlow("flow_exhaust", extractFan);
+
+    this._set("recovered_power", this._format("recovered_power", 0, " W"));
+    this._set("total_power", this._format("total_power", 0, " W"));
+    this._set("recovery_efficiency", this._format("recovery_efficiency", 0, " %"));
+    const rotor = this._number("rotor_output");
+    this._set("rotor_output", this._format("rotor_output", 0, " %"));
+    const spin = this.shadowRoot.getElementById("rotor_spin");
+    if (rotor && rotor > 0) {
+      spin.classList.add("spinning");
+      // 1 turn per 6 s at full output, slower at part load.
+      spin.style.animationDuration = `${(600 / Math.max(rotor, 10)).toFixed(1)}s`;
+    } else {
+      spin.classList.remove("spinning");
+    }
+
+    const heaterOn = this._state("heater_active");
+    const heaterPercent = this._number("heater_output");
+    const isOn = heaterOn ? heaterOn.state === "on" : heaterPercent > 0;
+    this._set("heater_output", this._format("heater_output", 0, " %"));
+    this._set("heater_active", heaterOn || heaterPercent !== undefined ? (isOn ? "On" : "Off") : "–", "heater_active");
+    this.shadowRoot.querySelector(".heater").classList.toggle("on", Boolean(isOn));
+
+    const eco = this.shadowRoot.getElementById("eco");
+    const ecoActive = this._state("eco_active");
+    eco.classList.toggle("hidden", !ecoActive && !this._entities.eco_offset);
+    eco.classList.toggle("off", !ecoActive || ecoActive.state !== "on");
+    const offset = this._number("eco_offset");
+    this._set("eco_offset", offset === undefined ? "ECO" : `ECO −${this._formatNumber(Math.abs(offset), 1)} °C`, "eco_offset");
+
+    let mode = "–";
+    if (climate) {
+      if (climate.state === "off") {
+        mode = "Off";
+      } else {
+        const preset = PRESET_LABELS[climate.attributes.preset_mode] || climate.attributes.preset_mode;
+        const fan = FAN_LABELS[climate.attributes.fan_mode] || climate.attributes.fan_mode;
+        mode = [preset, fan].filter(Boolean).join(" - ") || "–";
+      }
+    }
+    this._set("mode", mode, "climate");
+  }
+
+  _onClick(ev) {
+    const target = ev.composedPath().find((node) => node.getAttribute && node.getAttribute("data-entity"));
+    let entityId = target ? target.getAttribute("data-entity") : undefined;
+    if (!entityId) {
+      const group = ev.composedPath().find((node) => node.getAttribute && node.getAttribute("data-key"));
+      entityId = group ? this._entities[group.getAttribute("data-key")] : undefined;
+    }
+    if (!entityId) return;
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+}
+
+if (!customElements.get(CARD_TYPE)) {
+  customElements.define(CARD_TYPE, SystemairAirflowCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: CARD_TYPE,
+    name: "Systemair airflow",
+    description: "Schematic of the ventilation unit with live temperatures, fans, heat recovery and power.",
+    preview: true,
+  });
+}
