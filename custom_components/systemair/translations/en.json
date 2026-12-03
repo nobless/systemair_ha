@@ -18,7 +18,13 @@
                     "slave_id": "Slave ID",
                     "framing": "Framing",
                     "device_profile": "Device Profile",
-                    "model": "Ventilation Unit Model"
+                    "model": "Ventilation Unit Model",
+                    "iam_address": "IAM IP address (optional)",
+                    "iam_mac": "IAM MAC address (optional)"
+                },
+                "data_description": {
+                    "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }
             },
             "modbus_serial": {
@@ -32,7 +38,13 @@
                     "stopbits": "Stop Bits",
                     "slave_id": "Slave ID",
                     "device_profile": "Device Profile",
-                    "model": "Ventilation Unit Model"
+                    "model": "Ventilation Unit Model",
+                    "iam_address": "IAM IP address (optional)",
+                    "iam_mac": "IAM MAC address (optional)"
+                },
+                "data_description": {
+                    "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }
             },
             "modbus_webapi": {
@@ -66,7 +78,13 @@
                     "host": "IP Address",
                     "port": "Port",
                     "slave_id": "Slave ID",
-                    "framing": "Framing"
+                    "framing": "Framing",
+                    "iam_address": "IAM IP address (optional)",
+                    "iam_mac": "IAM MAC address (optional)"
+                },
+                "data_description": {
+                    "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }
             },
             "reconfigure_modbus_serial": {
@@ -78,7 +96,13 @@
                     "bytesize": "Data Bits",
                     "parity": "Parity",
                     "stopbits": "Stop Bits",
-                    "slave_id": "Slave ID"
+                    "slave_id": "Slave ID",
+                    "iam_address": "IAM IP address (optional)",
+                    "iam_mac": "IAM MAC address (optional)"
+                },
+                "data_description": {
+                    "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
                 }
             },
             "reconfigure_modbus_webapi": {
@@ -97,7 +121,10 @@
             "password_required": "This device has a password configured. Please enter it.",
             "password_not_set": "No password is configured on the device. Open the IAM web UI in a browser to create one, then try again.",
             "no_devices_found": "No ventilation units found on this account.",
-            "unknown": "An unknown error occurred."
+            "unknown": "An unknown error occurred.",
+            "invalid_mac": "This is not a valid MAC address.",
+            "iam_unreachable": "Could not read the MAC address from the IAM at this address. Check the address, or enter the MAC address yourself.",
+            "iam_mac_mismatch": "The IAM at this address reports a different MAC address."
         },
         "abort": {
             "already_configured": "Device is already configured",

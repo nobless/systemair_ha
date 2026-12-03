@@ -29,6 +29,8 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_DEVICE_PROFILE,
     CONF_FRAMING,
+    CONF_IAM_ADDRESS,
+    CONF_IAM_MAC,
     CONF_MODEL,
     CONF_PARITY,
     CONF_SERIAL_PORT,
@@ -193,6 +195,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
         api_type=api_type,
         profile=profile,
     )
+    _apply_linked_iam(entry)
 
     if api_type == API_TYPE_MODBUS_WEBAPI:
         await coordinator.async_setup_webapi()
@@ -218,6 +221,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
     entry.async_on_unload(entry.add_update_listener(async_options_update_listener))
 
     await hass.config_entries.async_forward_entry_setups(entry, _profile_platforms(profile))
+
+
+def _apply_linked_iam(entry: SystemairConfigEntry) -> None:
+    """Use the IAM linked to a Modbus entry: its MAC links the device, its address opens the IAM's page."""
+    if entry.runtime_data.api_type not in (API_TYPE_MODBUS_TCP, API_TYPE_MODBUS_SERIAL):
+        return
+    entry.runtime_data.mac_address = entry.data.get(CONF_IAM_MAC)
+    if iam_address := entry.data.get(CONF_IAM_ADDRESS):
+        entry.runtime_data.configuration_url = f"http://{iam_address}"
 
 
 async def _async_start_modbus_client(client: SystemairModbusClient | SystemairSerialClient) -> None:
