@@ -181,8 +181,8 @@ class SaveClimateFanStateTest(unittest.IsolatedAsyncioTestCase):
         assert entity.fan_mode is None
 
     def test_non_discrete_and_invalid_indications_are_not_reported_as_fan_modes(self) -> None:
-        """Automatic, fractional, and non-finite indications cannot invent a writable mode."""
-        for actual in (6, 7, 1.5, float("nan"), float("inf")):
+        """Fractional and non-finite indications cannot invent a writable mode."""
+        for actual in (1.5, float("nan"), float("inf")):
             with self.subTest(actual=actual):
                 entity, _coordinator = climate_entity(actual=actual, manual=4, user_mode=0, saf_output=35, eaf_output=31)
 
@@ -271,6 +271,15 @@ class SaveClimateFanStateTest(unittest.IsolatedAsyncioTestCase):
         await entity.async_set_fan_mode(FAN_HIGH)
 
         assert coordinator.writes == [("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", 4)]
+
+    def test_demand_control_fan_mode_follows_output(self) -> None:
+        """Demand (6) and External (7) control show the step nearest the supply fan output, not a blank."""
+        for level in (6, 7):
+            for output, mode in ((29, FAN_LOW), (50, FAN_MEDIUM), (90, FAN_HIGH)):
+                with self.subTest(level=level, output=output):
+                    entity, _coordinator = climate_entity(actual=level, manual=2, user_mode=0, saf_output=output, eaf_output=output)
+                    assert entity.hvac_mode == HVACMode.FAN_ONLY
+                    assert entity.fan_mode == mode
 
 
 if __name__ == "__main__":

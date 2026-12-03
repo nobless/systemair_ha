@@ -17,6 +17,11 @@ MANUAL_USER_MODE = 1
 # REG_USERMODE_HMI_CHANGE_REQUEST value that switches the unit to Manual.
 MANUAL_MODE_REQUEST = 2
 MAX_ACTUAL_FAN_LEVEL = 7
+# Supply fan output (%) at or below which demand control maps to Low, then Medium.
+# Actual levels with no fixed step: 6 Demand, 7 External.
+OUTPUT_DRIVEN_LEVELS = (6, 7)
+OUTPUT_LOW_MAX = 100 / 3
+OUTPUT_MEDIUM_MAX = 200 / 3
 FAN_LEVEL_TO_MODE = {
     0: FAN_OFF,
     1: FAN_LOW,
@@ -93,7 +98,23 @@ def resolve_fan_state(
     if running is False:
         return FanState(running=False, fan_mode=FAN_OFF)
 
-    return FanState(running=running, fan_mode=fan_mode_from_level(effective_level))
+    fan_mode = fan_mode_from_level(effective_level)
+    if effective_level in OUTPUT_DRIVEN_LEVELS and running and fan_outputs is not None:
+        # Demand (6) and External (7) control have no fixed step: show the
+        # step nearest the supply fan output instead of a blank fan mode.
+        fan_mode = _fan_mode_from_output(_coerce_output(fan_outputs[0]))
+    return FanState(running=running, fan_mode=fan_mode)
+
+
+def _fan_mode_from_output(output: float | None) -> str | None:
+    """Return the Low/Medium/High step whose third of 0-100 % holds the output."""
+    if output is None:
+        return None
+    if output <= OUTPUT_LOW_MAX:
+        return FAN_LOW
+    if output <= OUTPUT_MEDIUM_MAX:
+        return FAN_MEDIUM
+    return FAN_HIGH
 
 
 async def async_set_manual_fan_level(coordinator: SystemairDataUpdateCoordinator, level: int) -> None:
