@@ -35,6 +35,8 @@ const ENTITY_KEYS = {
   heater_output: ["sensor", "heater_output_value"],
   heater_active: ["binary_sensor", "heater_active"],
   filter_remaining: ["sensor", "filter_remaining_time"],
+  filter_replaced: ["sensor", "filter_last_replaced"],
+  filter_period: ["number", "filter_period"],
   filter_alarm: ["sensor", "alarm_reg_alarm_filter_alarm"],
   filter_warning: ["sensor", "alarm_reg_alarm_filter_warning_alarm"],
   eco_active: ["binary_sensor", "eco_function_active"],
@@ -66,7 +68,7 @@ const FAN_LABELS = { off: "Off", low: "Low", medium: "Normal", high: "High" };
 const AIR_W_PER_M3H_K = 1206 / 3600;
 
 const SVG = `
-<svg viewBox="0 0 400 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ventilation unit airflow diagram">
+<svg viewBox="0 -16 400 446" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ventilation unit airflow diagram">
   <defs>
     <linearGradient id="rotorFill" x1="0" x2="1" y1="0" y2="0">
       <stop offset="0" stop-color="var(--sa-cold)"/>
@@ -132,11 +134,13 @@ const SVG = `
     <g class="filter-unit">
       <rect class="filter-body" x="16" y="134" width="48" height="34" rx="7"/>
       <text class="filter-label" x="40" y="144" text-anchor="middle">FILTER</text>
+      <g class="badge"><circle cx="62" cy="136" r="7"/><text x="62" y="139.5" text-anchor="middle">!</text></g>
       <path class="pleats" d="M22 162 L26 149 L30 162 L34 149 L38 162 L42 149 L46 162 L50 149 L54 162 L58 149"/>
     </g>
     <g class="filter-unit">
       <rect class="filter-body" x="266" y="104" width="48" height="34" rx="7"/>
       <text class="filter-label" x="290" y="114" text-anchor="middle">FILTER</text>
+      <g class="badge"><circle cx="312" cy="106" r="7"/><text x="312" y="109.5" text-anchor="middle">!</text></g>
       <path class="pleats" d="M272 132 L276 119 L280 132 L284 119 L288 132 L292 119 L296 132 L300 119 L304 132 L308 119"/>
     </g>
   </g>
@@ -195,10 +199,10 @@ const SVG = `
   </g>
 
   <!-- Mode and ECO -->
-  <text id="mode" class="mode" x="165" y="412" text-anchor="middle">–</text>
+  <text id="mode" class="mode" x="200" y="412" text-anchor="middle">–</text>
   <g id="eco" data-key="eco_offset">
-    <path class="leaf" d="M282 416 C282 402 291 396 304 396 C304 410 296 416 286 416 Z M284 414 L299 401"/>
-    <text id="eco_offset" class="value small" x="309" y="411" text-anchor="start"></text>
+    <path class="leaf" d="M281 416 C281 402 290 396 303 396 C303 410 295 416 285 416 Z M283 414 L298 401"/>
+    <text id="eco_offset" class="value small" x="307" y="411" text-anchor="start"></text>
   </g>
 </svg>`;
 
@@ -235,9 +239,12 @@ const STYLE = `
   .fan circle { fill: var(--sa-part); }
   .fan text { font-size: 13px; fill: #22252a; }
   .filter.warn .filter-body { stroke: #f2c94c; }
-  .filter.warn .pleats { stroke: #f2c94c; }
   .filter.alarm .filter-body { stroke: #eb5757; }
-  .filter.alarm .pleats { stroke: #eb5757; }
+  .badge { display: none; }
+  .filter.warn .badge, .filter.alarm .badge { display: inline; }
+  .badge circle { fill: #f2c94c; stroke: var(--card-background-color, #1c1f24); stroke-width: 2; }
+  .filter.alarm .badge circle { fill: #eb5757; }
+  .badge text { font-size: 10px; font-weight: 700; fill: #1c1f24; }
   #filter_remaining.warn { fill: #f2c94c; }
   #filter_remaining.alarm { fill: #eb5757; }
   .heater-body { fill: #2b3038; stroke: #4a515c; stroke-width: 1.5; }
@@ -249,6 +256,14 @@ const STYLE = `
   .heater.on .heater-body { stroke: #ff7a45; }
   .heater.on .coil { stroke: #ff8a50; filter: drop-shadow(0 0 3px #ff5a1f); }
   .heater.on #heater_output { fill: #ffb38a; font-weight: 500; }
+  ha-card { display: block; position: relative; }
+  .settings { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; padding: 4px; border: none;
+    border-radius: 50%; background: transparent; cursor: pointer; }
+  .settings:hover { background: rgba(127, 127, 127, 0.15); }
+  .settings svg { width: 20px; height: 20px; display: block; }
+  .settings path { fill: var(--sa-muted); }
+  .settings:hover path { fill: var(--sa-text); }
+  .settings.hidden { display: none; }
   .leaf { fill: var(--sa-supply); stroke: #2f6b25; stroke-width: 1.2; }
   #eco.off { opacity: 0.25; }
   #eco.hidden { display: none; }
@@ -278,12 +293,19 @@ class SystemairAirflowCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card>
       ${this._config.title ? `<div class="title"></div>` : ""}
       <div class="warning" hidden></div>
+      <button class="settings" id="settings" title="Device settings" aria-label="Device settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z"/></svg>
+      </button>
       ${SVG}
     </ha-card>`;
     if (this._config.title) {
       this.shadowRoot.querySelector(".title").textContent = this._config.title;
     }
     this.shadowRoot.querySelector("svg").addEventListener("click", (ev) => this._onClick(ev));
+    this.shadowRoot.getElementById("settings").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      this._openSettings();
+    });
     if (this._hass) {
       this._update();
     }
@@ -313,6 +335,7 @@ class SystemairAirflowCard extends HTMLElement {
       const climate = own.find((entry) => entry.entity_id.startsWith("climate.") && entry.device_id);
       deviceId = climate ? climate.device_id : undefined;
     }
+    this._deviceId = deviceId;
     const found = {};
     for (const [key, [domain, translationKey]] of Object.entries(ENTITY_KEYS)) {
       const match = own.find(
@@ -386,6 +409,24 @@ class SystemairAirflowCard extends HTMLElement {
     return factor ? value / factor : undefined;
   }
 
+  // Days since the filter change was due: last replacement plus the filter period.
+  _filterDaysLate() {
+    const replaced = this._state("filter_replaced");
+    const months = this._number("filter_period");
+    if (!replaced || months === undefined) return undefined;
+    const due = new Date(replaced.state);
+    if (Number.isNaN(due.getTime())) return undefined;
+    due.setMonth(due.getMonth() + months);
+    const late = Math.floor((Date.now() - due.getTime()) / 86400000);
+    return late >= 0 ? late : undefined;
+  }
+
+  _openSettings() {
+    if (!this._deviceId) return;
+    window.history.pushState(null, "", `/config/devices/device/${this._deviceId}`);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
   _updateFilter() {
     const days = this._filterDays();
     const active = (key) => {
@@ -395,8 +436,10 @@ class SystemairAirflowCard extends HTMLElement {
     const alarm = active("filter_alarm") || (days !== undefined && days <= 0);
     const warn = !alarm && (active("filter_warning") || (days !== undefined && days <= 14));
     let text = "–";
-    if (alarm) text = "Change";
-    else if (days !== undefined) text = `${this._formatNumber(Math.max(Math.round(days), 0), 0)} d`;
+    if (alarm) {
+      const late = this._filterDaysLate();
+      text = late === undefined ? "Change" : `${this._formatNumber(late, 0)} d late`;
+    } else if (days !== undefined) text = `${this._formatNumber(Math.max(Math.round(days), 0), 0)} d`;
     this._set("filter_remaining", text);
     const label = this.shadowRoot.getElementById("filter_remaining");
     label.classList.toggle("alarm", alarm);
@@ -445,7 +488,13 @@ class SystemairAirflowCard extends HTMLElement {
       const airflow = this._number("extract_airflow");
       let text = "–";
       if (extract !== undefined && recovered !== undefined && airflow) {
-        text = `≈${this._formatNumber(extract - recovered / (airflow * AIR_W_PER_M3H_K), 1)} °C`;
+        let estimate = extract - recovered / (airflow * AIR_W_PER_M3H_K);
+        // Exhaust air can't leave colder than outdoor air or warmer than extract air.
+        const outdoor = this._number("outdoor_temperature");
+        if (outdoor !== undefined) {
+          estimate = Math.min(Math.max(estimate, Math.min(outdoor, extract)), Math.max(outdoor, extract));
+        }
+        text = `≈${this._formatNumber(estimate, 1)} °C`;
       }
       this._set("exhaust_temperature", text, "recovered_power");
     }
@@ -499,6 +548,7 @@ class SystemairAirflowCard extends HTMLElement {
     heater.querySelector(".coil").style.opacity = isOn ? String(0.55 + 0.45 * share) : "";
 
     this._updateFilter();
+    this.shadowRoot.getElementById("settings").classList.toggle("hidden", !this._deviceId);
 
     const eco = this.shadowRoot.getElementById("eco");
     const ecoActive = this._state("eco_active");
@@ -518,6 +568,25 @@ class SystemairAirflowCard extends HTMLElement {
       }
     }
     this._set("mode", mode, "climate");
+    // Measure once the card is laid out.
+    requestAnimationFrame(() => this._fitMode());
+  }
+
+  // Keep the mode centred under the rotor; shrink long mode names to fit between
+  // the filter status and the ECO leaf.
+  _fitMode() {
+    const node = this.shadowRoot.getElementById("mode");
+    node.style.fontSize = "";
+    const maxWidth = 146;
+    let width = 0;
+    try {
+      width = node.getComputedTextLength();
+    } catch (_err) {
+      return;
+    }
+    if (width > maxWidth) {
+      node.style.fontSize = `${Math.max(11, Math.floor((17 * maxWidth) / width))}px`;
+    }
   }
 
   _onClick(ev) {
