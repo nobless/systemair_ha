@@ -5,12 +5,23 @@ from collections.abc import Mapping
 from logging import Logger, getLogger
 from typing import Any
 
-import homeassistant.const
+from homeassistant.helpers.device_registry import format_mac
 
 LOGGER: Logger = getLogger(__package__)
 
 DOMAIN = "systemair"
 ATTRIBUTION = "Data provided by Systemair SAVE Connect."
+
+_MAC_PATTERN = re.compile(r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
+
+
+def device_mac(value: str | None) -> str | None:
+    """Return the MAC address in Home Assistant's format, or None when it isn't one."""
+    if not value:
+        return None
+    mac = format_mac(value.strip())
+    return mac if _MAC_PATTERN.match(mac) else None
+
 
 # --- Configuration Constants ---
 CONF_MODEL = "model"
@@ -26,11 +37,6 @@ CONF_SUPPLY_AIRFLOW_MAX = "supply_airflow_max"
 CONF_EXTRACT_AIRFLOW_MAX = "extract_airflow_max"
 CONF_DEVICE_ID = "device_id"
 CONF_DEVICE_NAME = "device_name"
-# UnitOfRatio replaces the deprecated CONCENTRATION_PARTS_PER_MILLION in Home
-# Assistant 2026.8; older versions (hacs.json minimum is 2025.10) use the same
-# "ppm" string.
-_UNIT_OF_RATIO = getattr(homeassistant.const, "UnitOfRatio", None)
-UNIT_PARTS_PER_MILLION: str = _UNIT_OF_RATIO.PARTS_PER_MILLION if _UNIT_OF_RATIO is not None else "ppm"
 
 DEFAULT_PORT = 502
 DEFAULT_SLAVE_ID = 1

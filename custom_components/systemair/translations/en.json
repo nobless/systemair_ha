@@ -1,5 +1,6 @@
 {
     "config": {
+        "flow_title": "Systemair ({name})",
         "step": {
             "user": {
                 "title": "Connect to Systemair Unit",
@@ -57,6 +58,36 @@
                     "username": "Email",
                     "password": "Password"
                 }
+            },
+            "reconfigure_modbus_tcp": {
+                "title": "Change Modbus TCP connection",
+                "description": "Update the connection settings. The unit is tested with the new settings before they are saved.",
+                "data": {
+                    "host": "IP Address",
+                    "port": "Port",
+                    "slave_id": "Slave ID",
+                    "framing": "Framing"
+                }
+            },
+            "reconfigure_modbus_serial": {
+                "title": "Change Modbus Serial (RS485) connection",
+                "description": "Update the serial port settings. The unit is tested with the new settings before they are saved.",
+                "data": {
+                    "port": "Serial Port",
+                    "baudrate": "Baud Rate",
+                    "bytesize": "Data Bits",
+                    "parity": "Parity",
+                    "stopbits": "Stop Bits",
+                    "slave_id": "Slave ID"
+                }
+            },
+            "reconfigure_modbus_webapi": {
+                "title": "Change Web API connection",
+                "description": "Update the IP address of the SAVECONNECT 2.0 module. Leave the password empty to keep the stored one.",
+                "data": {
+                    "ip_address": "IP Address",
+                    "password": "Device password (if changed)"
+                }
             }
         },
         "error": {
@@ -70,7 +101,11 @@
         },
         "abort": {
             "already_configured": "Device is already configured",
-            "reauth_successful": "Re-authentication was successful"
+            "reauth_successful": "Re-authentication was successful",
+            "reconfigure_successful": "The connection settings were updated",
+            "reconfigure_not_supported": "HomeSolution (Cloud) connections have no connection settings to change. If the password changed, Home Assistant asks for it automatically.",
+            "wrong_device": "This address belongs to a different Systemair unit than the one configured",
+            "not_supported": "This device is not supported"
         }
     },
     "options": {
@@ -798,6 +833,23 @@
             "clear_alarms": {
                 "name": "Clear alarms"
             }
+        }
+    },
+    "exceptions": {
+        "unknown_profile": {
+            "message": "Unknown device profile {profile}. Remove and add the integration again."
+        },
+        "profile_not_supported": {
+            "message": "Device profile {profile} does not support connection mode {api_type}. Remove and add the integration again with a supported connection."
+        },
+        "downgrade_not_supported": {
+            "message": "This entry was created by a newer version of the integration. Update the integration, or remove and add the entry again."
+        }
+    },
+    "issues": {
+        "model_mismatch": {
+            "title": "Configured model doesn't match the unit",
+            "description": "The unit of {title} reports model {detected}, but {configured} is configured. Airflow, power and energy estimates use the configured model. If {detected} is correct, change the model in the integration options (Settings > Devices & services > Systemair > Configure)."
         }
     }
 }

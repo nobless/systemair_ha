@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import API_TYPE_HOMESOLUTION, ATTRIBUTION, DOMAIN
+from .const import API_TYPE_HOMESOLUTION, ATTRIBUTION, DOMAIN, device_mac
 from .coordinator import SystemairDataUpdateCoordinator
 
 if TYPE_CHECKING:
@@ -82,30 +82,32 @@ class SystemairEntity(CoordinatorEntity[SystemairDataUpdateCoordinator]):
         # Get model from user selection or device info
         model = coordinator.config_entry.runtime_data.model or coordinator.config_entry.runtime_data.mb_model
 
-        device_info_dict = {
-            "name": f"Systemair {model}" if model else "Systemair VSR",
-            "manufacturer": "Systemair",
-            "model": model,
-            "hw_version": coordinator.config_entry.runtime_data.mb_hw_version,
-            "sw_version": coordinator.config_entry.runtime_data.mb_sw_version,
-            "serial_number": coordinator.config_entry.runtime_data.serial_number,
-            "identifiers": {
-                (
-                    coordinator.config_entry.domain,
-                    coordinator.config_entry.entry_id,
-                ),
-            },
-        }
+        runtime_data = coordinator.config_entry.runtime_data
+        device_info = DeviceInfo(
+            identifiers={(coordinator.config_entry.domain, coordinator.config_entry.entry_id)},
+            name=f"Systemair {model}" if model else "Systemair VSR",
+            manufacturer="Systemair",
+            model=model,
+            hw_version=runtime_data.mb_hw_version,
+            sw_version=runtime_data.mb_sw_version,
+            serial_number=runtime_data.serial_number,
+        )
 
         # Model name reported by the unit itself (SAVE over Modbus TCP/Serial)
-        if detected_model := getattr(coordinator.config_entry.runtime_data, "detected_model", None):
-            device_info_dict["model_id"] = detected_model
+        if detected_model := getattr(runtime_data, "detected_model", None):
+            device_info.model_id = detected_model
 
         # Add configuration URL for WebAPI devices
-        if coordinator.config_entry.runtime_data.configuration_url:
-            device_info_dict["configuration_url"] = coordinator.config_entry.runtime_data.configuration_url
+        if runtime_data.configuration_url:
+            device_info.configuration_url = runtime_data.configuration_url
 
-        self._attr_device_info = DeviceInfo(**device_info_dict)
+        # The Web API reports the IAM's MAC. As a connection it links this device
+        # to the one a router integration keeps for the same IAM, and lets DHCP
+        # discovery keep the IP address of the entry up to date.
+        if mac := device_mac(getattr(runtime_data, "mac_address", None)):
+            device_info.connections = {(CONNECTION_NETWORK_MAC, mac)}
+
+        self._attr_device_info = device_info
 
     @property
     def available(self) -> bool:

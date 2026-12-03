@@ -13,14 +13,13 @@ from homeassistant.components.number import (
     NumberMode,
 )
 from homeassistant.const import (
-    PERCENTAGE,
     EntityCategory,
+    UnitOfRatio,
     UnitOfTemperature,
     UnitOfTime,
 )
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import UNIT_PARTS_PER_MILLION
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
 from .modbus import ModbusParameter, parameter_map
 from .profiles import DEVICE_PROFILE_SAVE
@@ -271,7 +270,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         device_class=NumberDeviceClass.CO2,
         native_step=1,
         mode=NumberMode.BOX,
-        native_unit_of_measurement=UNIT_PARTS_PER_MILLION,
+        native_unit_of_measurement=UnitOfRatio.PARTS_PER_MILLION,
         icon="mdi:molecule-co2",
         registry=parameter_map["REG_SENSOR_MODBUS_CO2"],
     ),
@@ -282,7 +281,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         device_class=NumberDeviceClass.HUMIDITY,
         native_step=1,
         mode=NumberMode.BOX,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         icon="mdi:water-percent",
         registry=parameter_map["REG_SENSOR_MODBUS_RHS"],
     ),
@@ -315,7 +314,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         native_step=1,
         mode=NumberMode.SLIDER,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         icon="mdi:fan-minus",
         registry=parameter_map["REG_FAN_OUTDOOR_COMP_VALUE_WINTER"],
     ),
@@ -348,7 +347,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         entity_registry_enabled_default=False,
         native_step=1,
         mode=NumberMode.SLIDER,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         icon="mdi:fan-minus",
         registry=parameter_map["REG_FAN_OUTDOOR_COMP_VALUE_SUMMER"],
     ),
@@ -360,7 +359,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         device_class=NumberDeviceClass.HUMIDITY,
         native_step=1,
         mode=NumberMode.SLIDER,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         icon="mdi:water-sync",
         registry=parameter_map["REG_ROTOR_RH_TRANSFER_CTRL_SETPOINT"],
     ),
@@ -372,7 +371,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         device_class=NumberDeviceClass.CO2,
         native_step=10,
         mode=NumberMode.BOX,
-        native_unit_of_measurement=UNIT_PARTS_PER_MILLION,
+        native_unit_of_measurement=UnitOfRatio.PARTS_PER_MILLION,
         icon="mdi:molecule-co2",
         registry=parameter_map["REG_DEMC_CO2_SETTINGS_SP"],
         entity_registry_enabled_default=False,
@@ -384,7 +383,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         device_class=NumberDeviceClass.HUMIDITY,
         native_step=1,
         mode=NumberMode.SLIDER,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         icon="mdi:water-percent",
         registry=parameter_map["REG_DEMC_RH_SETTINGS_SP_SUMMER"],
     ),
@@ -395,7 +394,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         device_class=NumberDeviceClass.HUMIDITY,
         native_step=1,
         mode=NumberMode.SLIDER,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         icon="mdi:water-percent",
         registry=parameter_map["REG_DEMC_RH_SETTINGS_SP_WINTER"],
     ),

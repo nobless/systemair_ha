@@ -14,15 +14,16 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
-    PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
     UnitOfEnergy,
     UnitOfPower,
+    UnitOfRatio,
     UnitOfTemperature,
     UnitOfTime,
     UnitOfVolumeFlowRate,
 )
+from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -34,7 +35,6 @@ from .const import (
     DEFAULT_FAN_POWER_EXPONENT,
     DEFAULT_FAN_POWER_FACTOR,
     SYSTEMAIR_TIMESTAMP_OFFSET,
-    UNIT_PARTS_PER_MILLION,
     resolve_model_specs,
 )
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
@@ -313,14 +313,14 @@ ENTITY_DESCRIPTIONS = (
         key="extract_air_relative_humidity",
         translation_key="extract_air_relative_humidity",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_SENSOR_RHS_PDM"],
     ),
     SystemairSensorEntityDescription(
         key="co2_level",
         translation_key="co2_level",
         device_class=SensorDeviceClass.CO2,
-        native_unit_of_measurement=UNIT_PARTS_PER_MILLION,
+        native_unit_of_measurement=UnitOfRatio.PARTS_PER_MILLION,
         state_class=SensorStateClass.MEASUREMENT,
         registry=parameter_map["REG_DEMC_CO2_HIGHEST"],
     ),
@@ -335,7 +335,7 @@ ENTITY_DESCRIPTIONS = (
         key="meter_saf_reg_speed",
         translation_key="meter_saf_reg_speed",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_OUTPUT_SAF"],
     ),
     SystemairSensorEntityDescription(
@@ -349,28 +349,28 @@ ENTITY_DESCRIPTIONS = (
         key="meter_eaf_reg_speed",
         translation_key="meter_eaf_reg_speed",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_OUTPUT_EAF"],
     ),
     SystemairSensorEntityDescription(
         key="heater_output_value",
         translation_key="heater_output_value",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_PWM_TRIAC_OUTPUT"],
     ),
     SystemairSensorEntityDescription(
         key="heat_exchanger_output",
         translation_key="heat_exchanger_output",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_OUTPUT_Y2_ANALOG"],
     ),
     SystemairSensorEntityDescription(
         key="heating_demand",
         translation_key="heating_demand",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_HEATER_FROM_SATC"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -378,7 +378,7 @@ ENTITY_DESCRIPTIONS = (
         key="heater_analog_output",
         translation_key="heater_analog_output",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_OUTPUT_Y1_ANALOG"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -386,7 +386,7 @@ ENTITY_DESCRIPTIONS = (
         key="changeover_analog_output",
         translation_key="changeover_analog_output",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         registry=parameter_map["REG_OUTPUT_Y1_Y3_ANALOG"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -933,6 +933,15 @@ class SystemairEnergySensor(SystemairEntity, RestoreSensor):
         # Integration restarts from the first fresh reading. Restoring the old
         # timestamp would credit the whole downtime at the current power.
         self._last_update = None
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """
+        Keep running when the entity ID is renamed.
+
+        Nothing here is keyed on the entity ID, so the accumulated energy and
+        the integration timestamp carry over without a remove and re-add.
+        """
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

@@ -109,15 +109,15 @@ class SaveClimateFanStateTest(unittest.IsolatedAsyncioTestCase):
         )
 
         coordinator.values["REG_TC_CONTROL_MODE"] = 0
-        assert entity.current_temperature == supply
+        assert entity.native_current_temperature == supply
         coordinator.values["REG_TC_CONTROL_MODE"] = 1
-        assert entity.current_temperature == room
+        assert entity.native_current_temperature == room
         coordinator.values["REG_TC_CONTROL_MODE"] = 2
-        assert entity.current_temperature == pdm_extract
+        assert entity.native_current_temperature == pdm_extract
         coordinator.values["REG_SENSOR_PDM_EAT_VALUE"] = None
-        assert entity.current_temperature == extract
+        assert entity.native_current_temperature == extract
         coordinator.values["REG_TC_CONTROL_MODE"] = None
-        assert entity.current_temperature == supply
+        assert entity.native_current_temperature == supply
 
     def test_heat_cool_mode_is_listed_when_heater_and_cooler_are_active(self) -> None:
         """The reported HEAT_COOL mode must be one of the advertised HVAC modes."""
