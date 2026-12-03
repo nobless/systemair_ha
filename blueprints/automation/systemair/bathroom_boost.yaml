@@ -1,0 +1,134 @@
+blueprint:
+  name: Systemair - Bathroom humidity boost
+  description: >-
+    Runs the Systemair fan at High while a humidity sensor is above a threshold,
+    then returns the unit to the mode it was in before (Auto, or Manual at the
+    previous speed). The unit is switched to Manual automatically when a speed
+    is set. Away, Holiday and Fireplace are never interrupted.
+
+
+    The restore step lives inside the running automation, so a Home Assistant
+    restart during a boost leaves the fan at High until you change it.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/bathroom_boost.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      description: The Systemair "Ventilation" fan entity.
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    humidity_sensor:
+      name: Humidity sensor
+      description: Bathroom humidity sensor (%).
+      selector:
+        entity:
+          domain: sensor
+          device_class: humidity
+    humidity_threshold:
+      name: Start above
+      default: 70
+      selector:
+        number:
+          min: 30
+          max: 100
+          unit_of_measurement: "%"
+          mode: slider
+    humidity_hysteresis:
+      name: Stop this far below the threshold
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 40
+          unit_of_measurement: "%"
+          mode: slider
+    start_delay:
+      name: Humidity must stay high for
+      default:
+        minutes: 1
+      selector:
+        duration:
+    stop_delay:
+      name: Humidity must stay low for
+      default:
+        minutes: 3
+      selector:
+        duration:
+    max_duration:
+      name: Maximum boost time
+      description: The boost always ends after this time, even if humidity stays high.
+      default:
+        hours: 1
+      selector:
+        duration:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  fan_entity: !input fan_entity
+  humidity_threshold: !input humidity_threshold
+  humidity_hysteresis: !input humidity_hysteresis
+
+trigger:
+  - platform: numeric_state
+    entity_id: !input humidity_sensor
+    above: !input humidity_threshold
+    for: !input start_delay
+
+condition:
+  - condition: state
+    entity_id: !input fan_entity
+    attribute: preset_mode
+    state:
+      - auto
+      - manual
+      - crowded
+      - refresh
+
+action:
+  - variables:
+      previous_preset: "{{ state_attr(fan_entity, 'preset_mode') }}"
+      previous_percentage: "{{ state_attr(fan_entity, 'percentage') | int(0) }}"
+  - action: fan.set_percentage
+    target:
+      entity_id: !input fan_entity
+    data:
+      percentage: 100
+  - wait_for_trigger:
+      - platform: numeric_state
+        entity_id: !input humidity_sensor
+        below: "{{ humidity_threshold - humidity_hysteresis }}"
+        for: !input stop_delay
+    timeout: !input max_duration
+    continue_on_timeout: true
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ previous_preset == 'manual' and previous_percentage > 0 }}"
+        sequence:
+          - action: fan.set_percentage
+            target:
+              entity_id: !input fan_entity
+            data:
+              percentage: "{{ previous_percentage }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ previous_preset in ['crowded', 'refresh'] }}"
+        sequence:
+          - action: fan.set_preset_mode
+            target:
+              entity_id: !input fan_entity
+            data:
+              preset_mode: "{{ previous_preset }}"
+    default:
+      - action: fan.set_preset_mode
+        target:
+          entity_id: !input fan_entity
+        data:
+          preset_mode: auto

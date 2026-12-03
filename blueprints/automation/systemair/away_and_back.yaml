@@ -1,0 +1,126 @@
+blueprint:
+  name: Systemair - Away when everyone leaves, Auto when someone returns
+  description: >-
+    Sets the Systemair unit to Away when nobody is home and back to Auto when
+    the first person returns. Optionally switches to Crowded while a "guests"
+    helper is on.
+
+
+    "Home" is decided from the selected person entities (or any group/entity
+    whose state is "home" / "not_home"). Auto is only restored if the unit is
+    still in Away (or Crowded for guests), so a mode you picked by hand is kept.
+    The Away mode on the unit also ends by itself after its configured time
+    delay.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/away_and_back.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    people:
+      name: People
+      description: Person entities (or a group) that decide whether the home is occupied.
+      selector:
+        entity:
+          multiple: true
+          domain:
+            - person
+            - group
+            - device_tracker
+    away_delay:
+      name: Everyone must be away for
+      default:
+        minutes: 15
+      selector:
+        duration:
+    guest_toggle:
+      name: Guest mode helper (optional)
+      description: While this switch/input_boolean is on and someone is home, the unit runs in Crowded.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          domain:
+            - input_boolean
+            - switch
+
+mode: restart
+
+variables:
+  fan_entity: !input fan_entity
+  people: !input people
+  guest_toggle: !input guest_toggle
+  nobody_home: "{{ people | map('states') | select('eq', 'home') | list | count == 0 }}"
+  guests: "{{ guest_toggle | select('is_state', 'on') | list | count > 0 }}"
+
+trigger:
+  - platform: state
+    id: left
+    entity_id: !input people
+    to: not_home
+    for: !input away_delay
+  - platform: state
+    id: arrived
+    entity_id: !input people
+    to: home
+  - platform: state
+    id: guests
+    entity_id: !input guest_toggle
+
+action:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: left
+          - condition: template
+            value_template: "{{ nobody_home }}"
+          - condition: template
+            value_template: "{{ state_attr(fan_entity, 'preset_mode') in ['auto', 'manual', 'crowded', 'refresh'] }}"
+        sequence:
+          - action: fan.set_preset_mode
+            target:
+              entity_id: !input fan_entity
+            data:
+              preset_mode: away
+      - conditions:
+          - condition: trigger
+            id: arrived
+          - condition: template
+            value_template: "{{ state_attr(fan_entity, 'preset_mode') in ['away', 'holiday'] }}"
+        sequence:
+          - action: fan.set_preset_mode
+            target:
+              entity_id: !input fan_entity
+            data:
+              preset_mode: "{{ 'crowded' if guests else 'auto' }}"
+      - conditions:
+          - condition: trigger
+            id: guests
+          - condition: template
+            value_template: "{{ not nobody_home }}"
+        sequence:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ guests and state_attr(fan_entity, 'preset_mode') in ['auto', 'manual'] }}"
+                sequence:
+                  - action: fan.set_preset_mode
+                    target:
+                      entity_id: !input fan_entity
+                    data:
+                      preset_mode: crowded
+              - conditions:
+                  - condition: template
+                    value_template: "{{ not guests and state_attr(fan_entity, 'preset_mode') == 'crowded' }}"
+                sequence:
+                  - action: fan.set_preset_mode
+                    target:
+                      entity_id: !input fan_entity
+                    data:
+                      preset_mode: auto

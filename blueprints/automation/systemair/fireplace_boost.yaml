@@ -1,0 +1,92 @@
+blueprint:
+  name: Systemair - Fireplace / boost mode on demand
+  description: >-
+    Starts the Fireplace (or Refresh) user mode on the Systemair unit when a
+    switch, button or any other trigger fires. The unit ends the mode by itself
+    after the time set in its "Fireplace: Time delay" / "Refresh: Time delay"
+    number entity. Optionally the mode is also ended early, back to Auto, when a
+    switch turns off.
+
+
+    The Cooker Hood mode cannot be requested over Modbus (the unit only accepts
+    Auto, Manual, Crowded, Refresh, Fireplace, Away and Holiday), so it is not
+    offered here. Wire a cooker hood contact to the unit's digital input for
+    that.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/fireplace_boost.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    mode:
+      name: Mode to start
+      default: fireplace
+      selector:
+        select:
+          options:
+            - label: Fireplace
+              value: fireplace
+            - label: Refresh
+              value: refresh
+    trigger_entity:
+      name: Trigger switch or button
+      description: Starts the mode when a switch/input_boolean turns on, or a button is pressed.
+      selector:
+        entity:
+          domain:
+            - switch
+            - input_boolean
+            - input_button
+            - button
+    end_on_off:
+      name: End the mode when the switch turns off
+      description: Only applies to switch and input_boolean triggers.
+      default: true
+      selector:
+        boolean:
+
+mode: restart
+
+variables:
+  fan_entity: !input fan_entity
+  mode: !input mode
+  end_on_off: !input end_on_off
+
+trigger:
+  # Any state change; switches go on/off, buttons get a new timestamp per press.
+  - platform: state
+    entity_id: !input trigger_entity
+    to: null
+
+condition:
+  - condition: template
+    value_template: "{{ trigger.to_state is not none and trigger.to_state.state not in ['unavailable', 'unknown'] }}"
+
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.to_state.state != 'off' }}"
+        sequence:
+          - action: fan.set_preset_mode
+            target:
+              entity_id: !input fan_entity
+            data:
+              preset_mode: "{{ mode }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.to_state.state == 'off' }}"
+          - condition: template
+            value_template: "{{ end_on_off and state_attr(fan_entity, 'preset_mode') == mode }}"
+        sequence:
+          - action: fan.set_preset_mode
+            target:
+              entity_id: !input fan_entity
+            data:
+              preset_mode: auto

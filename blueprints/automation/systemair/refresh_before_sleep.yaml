@@ -1,0 +1,55 @@
+blueprint:
+  name: Systemair - Refresh air before bedtime
+  description: >-
+    Starts Refresh mode on the Systemair unit at a set time before bedtime, so the
+    bedroom air is refreshed before you go to sleep. The unit ends Refresh by
+    itself after its "Refresh: Time delay". Away, Holiday and Fireplace are not
+    interrupted.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/refresh_before_sleep.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    refresh_time:
+      name: Start Refresh at
+      description: Time of day to start Refresh, a little before your bedtime.
+      default: "21:30:00"
+      selector:
+        time:
+    weekdays:
+      name: Days to run on
+      default: [mon, tue, wed, thu, fri, sat, sun]
+      selector:
+        select:
+          multiple: true
+          options: [mon, tue, wed, thu, fri, sat, sun]
+
+mode: single
+
+variables:
+  fan_entity: !input fan_entity
+  weekdays: !input weekdays
+
+trigger:
+  - platform: time
+    at: !input refresh_time
+
+condition:
+  - condition: template
+    value_template: "{{ now().strftime('%a') | lower in weekdays }}"
+  - condition: template
+    value_template: "{{ state_attr(fan_entity, 'preset_mode') in ['auto', 'manual', 'crowded'] }}"
+
+action:
+  - action: fan.set_preset_mode
+    target:
+      entity_id: !input fan_entity
+    data:
+      preset_mode: refresh

@@ -260,6 +260,31 @@ Over Modbus TCP and Serial, SAVE units are asked for the model name they store i
 *   **Fan Regulation Unit:** Select the fan control method (Manual %, RPM, Pressure, etc.).
 *   **Defrosting Mode:** Configure the aggressiveness of the defrosting cycle (Soft, Normal, Hard).
 
+## Automation Blueprints
+
+Ready-made automation blueprints for the Ventilation fan entity are in [`blueprints/automation/systemair/`](blueprints/automation/systemair). Click an **Import** button below, or copy the YAML file to `<config>/blueprints/automation/systemair/`, then create an automation from **Settings → Automations & Scenes → Blueprints**.
+
+| Blueprint | What it does | Import |
+| --- | --- | --- |
+| [Bathroom humidity boost](blueprints/automation/systemair/bathroom_boost.yaml) | Fan to High while a humidity sensor is above a threshold, then back to the previous mode (Auto, or Manual at the old speed). | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/bathroom_boost.yaml) |
+| [Fireplace / boost on demand](blueprints/automation/systemair/fireplace_boost.yaml) | Start Fireplace or Refresh from a switch, button or helper. The unit ends the mode itself after its time delay; optionally end early when the switch turns off. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/fireplace_boost.yaml) |
+| [Away and back](blueprints/automation/systemair/away_and_back.yaml) | Away when everyone has left, Auto when someone returns, optional Crowded while a guest helper is on. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/away_and_back.yaml) |
+| [Filter reminder](blueprints/automation/systemair/filter_reminder.yaml) | Notify when the filter has N days left (default 14) and weekly while overdue. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/filter_reminder.yaml) |
+| [Alarm notification](blueprints/automation/systemair/alarm_notification.yaml) | Notify when an alarm sensor (or the Active alarms counter) raises and, optionally, clears. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/alarm_notification.yaml) |
+| [Night quiet mode](blueprints/automation/systemair/night_quiet.yaml) | Fixed Low/Normal speed during a night window, back to Auto in the morning. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/night_quiet.yaml) |
+| [Poor outdoor air](blueprints/automation/systemair/poor_outdoor_air.yaml) | Run at Low or stop the fans while an outdoor air-quality sensor is above a threshold, then back to Auto. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/poor_outdoor_air.yaml) |
+| [Refresh air before bedtime](blueprints/automation/systemair/refresh_before_sleep.yaml) | Start Refresh mode at a set time before bedtime; the unit ends it after its time delay. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/refresh_before_sleep.yaml) |
+| [Low power mode when electricity is expensive](blueprints/automation/systemair/low_power_mode.yaml) | When a price sensor is high: ECO on, lowest fan speed, ECO offset raised. Restores the previous settings when the price drops. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/low_power_mode.yaml) |
+| [Fireplace boost with custom levels](blueprints/automation/systemair/fireplace_levels_boost.yaml) | While a switch is on, Fireplace mode runs with a higher supply and lower extract level, then the old Fireplace levels and mode are restored. Enable the Fireplace supply and extract selects first. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/fireplace_levels_boost.yaml) |
+
+Notes:
+
+- The blueprints use the Ventilation fan's user modes (`fan.set_preset_mode`) and speeds (`fan.set_percentage`: 33 % Low, 66 % Normal, 100 % High). Setting a speed switches the unit to Manual first, so no extra step is needed. Away, Holiday and Fireplace are not interrupted unless a blueprint is about those modes.
+- Returning "to the previous mode" is kept in the running automation. A Home Assistant restart in the middle of a boost leaves the fan where it was; set Auto manually in that case.
+- The Cooker Hood mode cannot be requested over Modbus (the unit only accepts Auto, Manual, Crowded, Refresh, Fireplace, Away, Holiday), so there is no blueprint for it. Use a cooker-hood contact on the unit's digital input.
+- Stopping the fans (poor outdoor air, 0 %) needs **Allow manual fan stop** on the unit.
+- Tests check that each blueprint matches Home Assistant's blueprint and automation schemas, that all templates compile and that the decision logic renders correctly. They have **not** been run against real hardware or a live Home Assistant automation engine.
+
 ## Lovelace Cards
 
 ### Airflow diagram card (built in)

@@ -1,0 +1,149 @@
+blueprint:
+  name: Systemair - Fireplace boost with custom supply and extract levels
+  description: >-
+    While a switch, button or helper is on, starts Fireplace mode on the Systemair
+    unit with a higher supply and a lower extract level than the mode normally
+    uses. When the trigger turns off, or the mode ends, the Fireplace supply and
+    extract levels are put back as they were, and the previous mode is restored
+    if the unit is still in Fireplace.
+
+
+    The Fireplace supply and extract level selects are disabled by default. Enable
+    the "Fireplace: Supply Fan Level" and "Fireplace: Extract Fan Level" entities in the entity
+    settings first.
+
+
+    The Fireplace levels are changed only while this runs. If Home Assistant
+    restarts during a run, the levels stay changed until you set them back.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/fireplace_levels_boost.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    trigger_entity:
+      name: Trigger switch, button or helper
+      selector:
+        entity:
+          domain:
+            - switch
+            - input_boolean
+            - input_button
+            - button
+    supply_select:
+      name: Fireplace supply fan level select
+      selector:
+        entity:
+          domain: select
+          integration: systemair
+    extract_select:
+      name: Fireplace extract fan level select
+      selector:
+        entity:
+          domain: select
+          integration: systemair
+    boost_supply:
+      name: Supply level during the boost
+      default: high
+      selector:
+        select:
+          options:
+            - label: Normal
+              value: normal
+            - label: High
+              value: high
+            - label: Maximum
+              value: maximum
+    boost_extract:
+      name: Extract level during the boost
+      default: minimum
+      selector:
+        select:
+          options:
+            - label: Minimum
+              value: minimum
+            - label: Low
+              value: low
+            - label: Normal
+              value: normal
+    max_duration:
+      name: Maximum boost time
+      description: The levels are restored after this time even if the trigger is still on.
+      default:
+        hours: 1
+      selector:
+        duration:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  fan_entity: !input fan_entity
+  trigger_entity: !input trigger_entity
+  supply_select: !input supply_select
+  extract_select: !input extract_select
+  boost_supply: !input boost_supply
+  boost_extract: !input boost_extract
+
+trigger:
+  - platform: state
+    entity_id: !input trigger_entity
+    to: "on"
+
+condition:
+  - condition: template
+    value_template: "{{ states(supply_select) not in ['unknown', 'unavailable'] and states(extract_select) not in ['unknown', 'unavailable'] }}"
+
+action:
+  - variables:
+      saved_supply: "{{ states(supply_select) }}"
+      saved_extract: "{{ states(extract_select) }}"
+      saved_preset: "{{ state_attr(fan_entity, 'preset_mode') }}"
+  - action: select.select_option
+    target:
+      entity_id: !input supply_select
+    data:
+      option: !input boost_supply
+  - action: select.select_option
+    target:
+      entity_id: !input extract_select
+    data:
+      option: !input boost_extract
+  - action: fan.set_preset_mode
+    target:
+      entity_id: !input fan_entity
+    data:
+      preset_mode: fireplace
+  - wait_for_trigger:
+      - platform: state
+        entity_id: !input trigger_entity
+        to: "off"
+      - platform: template
+        value_template: "{{ state_attr(fan_entity, 'preset_mode') != 'fireplace' }}"
+    timeout: !input max_duration
+    continue_on_timeout: true
+  - action: select.select_option
+    target:
+      entity_id: !input supply_select
+    data:
+      option: "{{ saved_supply }}"
+  - action: select.select_option
+    target:
+      entity_id: !input extract_select
+    data:
+      option: "{{ saved_extract }}"
+  - if:
+      - condition: template
+        value_template: "{{ state_attr(fan_entity, 'preset_mode') == 'fireplace' and saved_preset in ['auto', 'manual', 'crowded', 'refresh'] }}"
+    then:
+      - action: fan.set_preset_mode
+        target:
+          entity_id: !input fan_entity
+        data:
+          preset_mode: "{{ saved_preset }}"

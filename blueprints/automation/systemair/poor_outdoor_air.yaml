@@ -1,0 +1,119 @@
+blueprint:
+  name: Systemair - Poor outdoor air
+  description: >-
+    Reduces ventilation to Low (or stops the fans) while an outdoor air quality
+    or smoke sensor reads above a threshold, and returns the unit to Auto once
+    the air is clean again.
+
+
+    Stopping the fans needs "Allow manual fan stop" switched on in the unit
+    (see the "Allow manual fan stop" switch); with it off the unit keeps running
+    at Low. The restore step lives in the running automation, so a Home
+    Assistant restart in the middle leaves the fans reduced until you change
+    them. Do not stop the fans if you have a fireplace or other open flame in
+    the house that relies on make-up air.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/poor_outdoor_air.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    air_sensor:
+      name: Outdoor air quality sensor
+      description: Numeric sensor, for example PM2.5, PM10 or an AQI value.
+      selector:
+        entity:
+          domain: sensor
+    bad_above:
+      name: Reduce ventilation above
+      default: 50
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 1
+          mode: box
+    good_below:
+      name: Restore ventilation below
+      default: 30
+      selector:
+        number:
+          min: 0
+          max: 1000
+          step: 1
+          mode: box
+    action_on_bad:
+      name: What to do when the air is bad
+      default: low
+      selector:
+        select:
+          options:
+            - label: Run at Low
+              value: low
+            - label: Stop the fans
+              value: stop
+    bad_for:
+      name: Air must stay bad for
+      default:
+        minutes: 5
+      selector:
+        duration:
+    good_for:
+      name: Air must stay good for
+      default:
+        minutes: 15
+      selector:
+        duration:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  fan_entity: !input fan_entity
+  good_below: !input good_below
+  action_on_bad: !input action_on_bad
+
+trigger:
+  - platform: numeric_state
+    entity_id: !input air_sensor
+    above: !input bad_above
+    for: !input bad_for
+
+condition:
+  - condition: state
+    entity_id: !input fan_entity
+    attribute: preset_mode
+    state:
+      - auto
+      - manual
+      - crowded
+      - refresh
+
+action:
+  - action: fan.set_percentage
+    target:
+      entity_id: !input fan_entity
+    data:
+      percentage: "{{ 0 if action_on_bad == 'stop' else 33 }}"
+  - wait_for_trigger:
+      - platform: numeric_state
+        entity_id: !input air_sensor
+        below: !input good_below
+        for: !input good_for
+    timeout:
+      hours: 24
+    continue_on_timeout: true
+  - condition: template
+    # Only restore if nobody changed the mode while we waited.
+    value_template: "{{ state_attr(fan_entity, 'preset_mode') == 'manual' }}"
+  - action: fan.set_preset_mode
+    target:
+      entity_id: !input fan_entity
+    data:
+      preset_mode: auto
