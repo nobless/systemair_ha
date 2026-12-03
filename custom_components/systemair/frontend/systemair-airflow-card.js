@@ -134,11 +134,13 @@ const SVG = `
     <g class="filter-unit">
       <rect class="filter-body" x="16" y="134" width="48" height="34" rx="7"/>
       <text class="filter-label" x="40" y="144" text-anchor="middle">FILTER</text>
+      <g class="badge"><circle cx="62" cy="136" r="7"/><text x="62" y="139.5" text-anchor="middle">!</text></g>
       <path class="pleats" d="M22 162 L26 149 L30 162 L34 149 L38 162 L42 149 L46 162 L50 149 L54 162 L58 149"/>
     </g>
     <g class="filter-unit">
       <rect class="filter-body" x="266" y="104" width="48" height="34" rx="7"/>
       <text class="filter-label" x="290" y="114" text-anchor="middle">FILTER</text>
+      <g class="badge"><circle cx="312" cy="106" r="7"/><text x="312" y="109.5" text-anchor="middle">!</text></g>
       <path class="pleats" d="M272 132 L276 119 L280 132 L284 119 L288 132 L292 119 L296 132 L300 119 L304 132 L308 119"/>
     </g>
   </g>
@@ -244,9 +246,12 @@ const STYLE = `
   .fan circle { fill: var(--sa-part); }
   .fan text { font-size: 13px; fill: #22252a; }
   .filter.warn .filter-body { stroke: #f2c94c; }
-  .filter.warn .pleats { stroke: #f2c94c; }
   .filter.alarm .filter-body { stroke: #eb5757; }
-  .filter.alarm .pleats { stroke: #eb5757; }
+  .badge { display: none; }
+  .filter.warn .badge, .filter.alarm .badge { display: inline; }
+  .badge circle { fill: #f2c94c; stroke: var(--card-background-color, #1c1f24); stroke-width: 2; }
+  .filter.alarm .badge circle { fill: #eb5757; }
+  .badge text { font-size: 10px; font-weight: 700; fill: #1c1f24; }
   #filter_remaining.warn { fill: #f2c94c; }
   #filter_remaining.alarm { fill: #eb5757; }
   .heater-body { fill: #2b3038; stroke: #4a515c; stroke-width: 1.5; }

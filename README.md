@@ -264,7 +264,7 @@ Over Modbus TCP and Serial, SAVE units are asked for the model name they store i
 
 ### Airflow diagram card (built in)
 
-The integration ships a dashboard card that draws the unit with its four air paths (outdoor, exhaust, extract, supply) and fills it with live values: temperatures and the temperature setpoint, extract humidity, fan output and airflow, rotor efficiency and output, reheater output (a glowing coil with an output bar), recovered heat, total power, filter days left, ECO offset, and the current mode. The filters turn yellow within 14 days of a change or on a filter warning, and red when the filter time is up or the filter alarm is active, showing how many days late the change is (from Filter Last Replaced and Filter Period). The gear icon at the bottom right opens the unit's device page with all its settings. Click a value to open its entity.
+The integration ships a dashboard card that draws the unit with its four air paths (outdoor, exhaust, extract, supply) and fills it with live values: temperatures and the temperature setpoint, extract humidity, fan output and airflow, rotor efficiency and output, reheater output (a glowing coil with an output bar), recovered heat, total power, filter days left, ECO offset, and the current mode. The filters get a yellow outline and "!" badge within 14 days of a change or on a filter warning, and a red one when the filter time is up or the filter alarm is active, showing how many days late the change is (from Filter Last Replaced and Filter Period). The gear icon at the bottom right opens the unit's device page with all its settings. Click a value to open its entity.
 
 ![Airflow diagram card](docs/images/airflow-card.png)
 
