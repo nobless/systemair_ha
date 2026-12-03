@@ -21,7 +21,8 @@ const ENTITY_KEYS = {
   outdoor_temperature: ["sensor", "outside_air_temperature"],
   supply_temperature: ["sensor", "supply_air_temperature"],
   extract_temperature: ["sensor", "extract_air_temperature"],
-  exhaust_temperature: ["sensor", "exhaust_air_temperature"],
+  // The optional EFT accessory sensor sits in the exhaust air after the rotor.
+  exhaust_temperature: ["sensor", "efficiency_temperature_sensor_eft"],
   extract_humidity: ["sensor", "extract_air_relative_humidity"],
   supply_fan: ["sensor", "meter_saf_reg_speed"],
   extract_fan: ["sensor", "meter_eaf_reg_speed"],
