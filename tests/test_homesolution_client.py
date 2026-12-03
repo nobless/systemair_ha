@@ -261,6 +261,7 @@ class HomeSolutionClientTest(unittest.TestCase):
         coordinator.client = client
         coordinator.config_entry = SimpleNamespace(options={"enable_alarm_details": False, "enable_alarm_history": True})
         coordinator._is_webapi = False
+        coordinator._is_homesolution = True
 
         try:
             unit = asyncio.run(coordinator._async_update_data())
