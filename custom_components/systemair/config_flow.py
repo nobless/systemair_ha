@@ -16,6 +16,7 @@ from .api import (
     ModbusConnectionError,
     SystemairApiClientCommunicationError,
     SystemairApiClientError,
+    SystemairApiClientNotFoundError,
     SystemairAuthError,
     SystemairAuthRequiredError,
     SystemairModbusClient,
@@ -194,6 +195,10 @@ def _iam_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
         vol.Optional(CONF_IAM_ADDRESS, description={"suggested_value": defaults.get(CONF_IAM_ADDRESS)}): text,
         vol.Optional(CONF_IAM_MAC, description={"suggested_value": defaults.get(CONF_IAM_MAC)}): text,
     }
+
+
+# Returned by _async_read_iam_mac when the IAM could not be reached at all.
+_IAM_UNREACHABLE = object()
 
 
 def _host_mac_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
@@ -487,7 +492,9 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         Return the IAM fields to store for a Modbus entry.
 
         With an IAM address, the MAC is read from the IAM's Web API. A MAC typed
-        in by hand is used as is, and must match the one the IAM reports.
+        in by hand is used as is, and must match the one the IAM reports. Older
+        IAMs have no such API (their pages answer 404): there a typed MAC is
+        stored unchecked, and without one the user is asked to type it.
         """
         address = (user_input.get(CONF_IAM_ADDRESS) or "").strip() or None
         typed_mac = (user_input.get(CONF_IAM_MAC) or "").strip()
@@ -497,25 +504,42 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return {}
 
         if address is not None:
-            client = SystemairWebApiClient(address=address, session=async_get_clientsession(self.hass))
-            try:
-                menu = await client.async_get_endpoint("menu")
-            except SystemairApiClientError as err:
-                LOGGER.warning("Could not read the MAC address from the IAM at %s: %s", address, err)
-                errors[CONF_IAM_ADDRESS] = "iam_unreachable"
-                return {}
-            reported = device_mac(menu.get("mac") if isinstance(menu, dict) else None)
+            reported = await self._async_read_iam_mac(address)
             LOGGER.debug("IAM at %s reports MAC %s (entered: %s)", address, reported, mac)
-            if reported is None:
+            if reported is _IAM_UNREACHABLE:
                 errors[CONF_IAM_ADDRESS] = "iam_unreachable"
                 return {}
-            if mac is not None and mac != reported:
+            if reported is None:
+                if mac is None:
+                    errors[CONF_IAM_MAC] = "iam_mac_not_shared"
+                    return {}
+                LOGGER.debug("IAM at %s does not report its MAC, using the one entered: %s", address, mac)
+            elif mac is not None and mac != reported:
                 errors[CONF_IAM_MAC] = "iam_mac_mismatch"
                 return {}
-            mac = reported
+            else:
+                mac = reported
 
         LOGGER.debug("Linking IAM: address %s, MAC %s", address, mac)
         return {CONF_IAM_ADDRESS: address, CONF_IAM_MAC: mac}
+
+    async def _async_read_iam_mac(self, address: str) -> str | object | None:
+        """
+        Return the MAC an IAM reports, None if it doesn't report one, or _IAM_UNREACHABLE.
+
+        A SAVECONNECT 2.0 IAM reports it at /menu. Older IAM firmware has no
+        such page, which is not an error: the IAM answered.
+        """
+        client = SystemairWebApiClient(address=address, session=async_get_clientsession(self.hass))
+        try:
+            menu = await client.async_get_endpoint("menu")
+        except SystemairApiClientNotFoundError as err:
+            LOGGER.info("The IAM at %s does not report its MAC address (%s); it has to be entered by hand", address, err)
+            return None
+        except SystemairApiClientError as err:
+            LOGGER.warning("Could not read the MAC address from the IAM at %s: %s", address, err)
+            return _IAM_UNREACHABLE
+        return device_mac(menu.get("mac") if isinstance(menu, dict) else None)
 
     async def async_step_user(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:
         """Handle the initial step - select API type."""

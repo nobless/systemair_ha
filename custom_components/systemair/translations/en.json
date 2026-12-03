@@ -26,7 +26,7 @@
                 "data_description": {
                     "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
-                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Older IAMs don't share their MAC, so enter it here too. Leave both empty to not link an IAM."
                 }
             },
             "modbus_serial": {
@@ -48,7 +48,7 @@
                 "data_description": {
                     "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
-                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Older IAMs don't share their MAC, so enter it here too. Leave both empty to not link an IAM."
                 }
             },
             "modbus_webapi": {
@@ -90,7 +90,7 @@
                 "data_description": {
                     "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
-                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Older IAMs don't share their MAC, so enter it here too. Leave both empty to not link an IAM."
                 }
             },
             "reconfigure_modbus_serial": {
@@ -110,7 +110,7 @@
                 "data_description": {
                     "modbus_host_mac": "The MAC address of the device Home Assistant connects to, such as a Modbus TCP gateway or a network RS485 adapter, for example 00:1a:2b:3c:4d:5e. It links this device to that host's network device. Leave empty to not link it.",
                     "iam_address": "If the unit also has an IAM on your network (for example for the mobile app), enter its IP address. Its MAC address is read from it to link this device to the IAM's network device, and Home Assistant keeps the address up to date.",
-                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Leave both empty to not link an IAM."
+                    "iam_mac": "Or enter the IAM's MAC address yourself, for example 00:1a:2b:3c:4d:5e. Older IAMs don't share their MAC, so enter it here too. Leave both empty to not link an IAM."
                 }
             },
             "reconfigure_modbus_webapi": {
@@ -132,7 +132,8 @@
             "unknown": "An unknown error occurred.",
             "invalid_mac": "This is not a valid MAC address.",
             "iam_unreachable": "Could not read the MAC address from the IAM at this address. Check the address, or enter the MAC address yourself.",
-            "iam_mac_mismatch": "The IAM at this address reports a different MAC address."
+            "iam_mac_mismatch": "The IAM at this address reports a different MAC address.",
+            "iam_mac_not_shared": "This IAM doesn't share its MAC address. Enter it yourself: it is on the IAM's label and in your router's list of devices."
         },
         "abort": {
             "already_configured": "Device is already configured",
