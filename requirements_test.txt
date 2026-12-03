@@ -1,6 +1,8 @@
 -r requirements.txt
 # Runtime requirements from custom_components/systemair/manifest.json
 pymodbus>=3.13.1,<3.14
+# Home Assistant modbus integration requirement (manifest dependency), imported by api.py
+modbus-connection[tmodbus]==4.12.8
 async-timeout
 beautifulsoup4
 websocket-client

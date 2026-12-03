@@ -35,6 +35,8 @@ CONF_ENABLE_ALARM_DETAILS = "enable_alarm_details"
 CONF_ENABLE_ALARM_HISTORY = "enable_alarm_history"
 CONF_SUPPLY_AIRFLOW_MAX = "supply_airflow_max"
 CONF_EXTRACT_AIRFLOW_MAX = "extract_airflow_max"
+# Optional Home Assistant entity used as the climate entity's current temperature.
+CONF_ROOM_TEMPERATURE_ENTITY = "room_temperature_entity"
 CONF_DEVICE_ID = "device_id"
 CONF_DEVICE_NAME = "device_name"
 # Optional IAM on the network of a Modbus TCP/RS485 entry, used only to link

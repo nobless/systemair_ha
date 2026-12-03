@@ -16,15 +16,25 @@ from homeassistant.components.climate.const import (
     FAN_OFF,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_TEMPERATURE, PRECISION_WHOLE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.const import (
+    ATTR_TEMPERATURE,
+    ATTR_UNIT_OF_MEASUREMENT,
+    PRECISION_WHOLE,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfTemperature,
+)
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 if TYPE_CHECKING:
     from .coordinator import SystemairDataUpdateCoordinator
 
 from .const import (
+    CONF_ROOM_TEMPERATURE_ENTITY,
     MAX_TEMP,
     MIN_TEMP,
     PRESET_MODE_AUTO,
@@ -94,7 +104,73 @@ async def async_setup_entry(
     async_add_entities([SystemairClimateEntity(config_entry.runtime_data.coordinator)])
 
 
-class SystemairClimateEntity(SystemairEntity, ClimateEntity):
+class RoomTemperatureMixin(SystemairEntity, ClimateEntity):
+    """
+    Report a user-chosen Home Assistant sensor as the current temperature.
+
+    The unit cannot take a room temperature over Modbus, so this only changes
+    what the climate entity shows; the unit keeps regulating on its own sensors.
+    The unit's reading is used whenever the chosen sensor has no numeric value.
+    """
+
+    @property
+    def _room_temperature_entity(self) -> str | None:
+        """Return the configured room temperature entity, if any."""
+        options = getattr(self.coordinator.config_entry, "options", None) or {}
+        return options.get(CONF_ROOM_TEMPERATURE_ENTITY) or None
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the room temperature entity as well as the coordinator."""
+        await super().async_added_to_hass()
+        if (entity_id := self._room_temperature_entity) is not None:
+            self.async_on_remove(async_track_state_change_event(self.hass, entity_id, self._async_room_temperature_changed))
+
+    @callback
+    def _async_room_temperature_changed(self, _event: Event[EventStateChangedData]) -> None:
+        """Publish a new current temperature when the room sensor changes."""
+        self.async_write_ha_state()
+
+    def _room_temperature(self) -> float | None:
+        """Return the room sensor's value in Celsius, or None when it has none."""
+        entity_id = self._room_temperature_entity
+        hass = getattr(self, "hass", None)
+        if entity_id is None or hass is None:
+            return None
+        state = hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        if unit in TemperatureConverter.VALID_UNITS and unit != UnitOfTemperature.CELSIUS:
+            value = TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+        return value
+
+    def _unit_current_temperature(self) -> float | None:
+        """Return the temperature read from the unit itself."""
+        raise NotImplementedError
+
+    @property
+    def native_current_temperature(self) -> float | None:
+        """Return the room sensor's temperature, or the unit's when it has none."""
+        room = self._room_temperature()
+        return room if room is not None else self._unit_current_temperature()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Say where the current temperature comes from when a room sensor is set."""
+        if (entity_id := self._room_temperature_entity) is None:
+            return None
+        return {
+            "room_temperature_entity": entity_id,
+            "current_temperature_source": "room_sensor" if self._room_temperature() is not None else "unit",
+            "unit_current_temperature": self._unit_current_temperature(),
+        }
+
+
+class SystemairClimateEntity(RoomTemperatureMixin):
     """Systemair air handling unit."""
 
     _attr_has_entity_name = True
@@ -257,8 +333,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
         """Return the current humidity."""
         return self.coordinator.get_modbus_data(parameter_map["REG_SENSOR_RHS_PDM"])
 
-    @property
-    def native_current_temperature(self) -> float | None:
+    def _unit_current_temperature(self) -> float | None:
         """Return the temperature the unit is controlling to (per REG_TC_CONTROL_MODE)."""
         control_mode = self.coordinator.get_modbus_data(parameter_map["REG_TC_CONTROL_MODE"])
         try:
@@ -322,7 +397,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
             await self.coordinator.async_refresh_after_write()
 
 
-class SystemairD24810ClimateEntity(SystemairEntity, ClimateEntity):
+class SystemairD24810ClimateEntity(RoomTemperatureMixin):
     """Climate entity backed by D24810 registers."""
 
     _attr_has_entity_name = True
@@ -368,8 +443,7 @@ class SystemairD24810ClimateEntity(SystemairEntity, ClimateEntity):
         if self.fan_mode in (None, FAN_OFF):
             await self.async_set_fan_mode(FAN_LOW)
 
-    @property
-    def native_current_temperature(self) -> float | None:
+    def _unit_current_temperature(self) -> float | None:
         """Return supply air temperature."""
         value = self._register_value("current_temperature")
         return None if value is None else float(value)
