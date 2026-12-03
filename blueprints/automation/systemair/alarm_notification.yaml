@@ -1,0 +1,83 @@
+blueprint:
+  name: Systemair - Alarm notification
+  description: >-
+    Notifies when a Systemair alarm becomes active and (optionally) when it
+    clears again.
+
+
+    Select the per-alarm sensors (for example "Filter Alarm"; these need the
+    "alarm details" option to be on) and/or the "Active alarms" counter, which
+    is always available. For the counter, an increase counts as raised and a
+    decrease as cleared.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/alarm_notification.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    alarm_entities:
+      name: Alarm sensors
+      selector:
+        entity:
+          domain: sensor
+          integration: systemair
+          multiple: true
+    notify_entities:
+      name: Notify
+      selector:
+        entity:
+          domain: notify
+          multiple: true
+    notify_on_clear:
+      name: Also notify when an alarm clears
+      default: true
+      selector:
+        boolean:
+    extra_actions:
+      name: Extra actions on a new alarm (optional)
+      default: []
+      selector:
+        action:
+
+mode: queued
+max: 10
+
+variables:
+  notify_on_clear: !input notify_on_clear
+  old: "{{ trigger.from_state.state if trigger.from_state else 'unknown' }}"
+  new: "{{ trigger.to_state.state }}"
+  name: "{{ trigger.to_state.name }}"
+  # Enum alarm sensors use "Active"; the counter is numeric.
+  raised: >-
+    {{ new == 'Active' and old != 'Active'
+       or (new | is_number and old | is_number and new | float > old | float) }}
+  cleared: >-
+    {{ old == 'Active' and new in ['Inactive', 'Cleared Error Active']
+       or (new | is_number and old | is_number and new | float < old | float) }}
+
+trigger:
+  - platform: state
+    entity_id: !input alarm_entities
+    not_from:
+      - unavailable
+      - unknown
+    not_to:
+      - unavailable
+      - unknown
+
+condition:
+  - condition: template
+    value_template: "{{ raised or (cleared and notify_on_clear) }}"
+
+action:
+  - action: notify.send_message
+    target:
+      entity_id: !input notify_entities
+    data:
+      title: Systemair alarm
+      message: >-
+        {% if raised %}{{ name }}: {{ new }}{% else %}{{ name }} cleared ({{ new }}){% endif %}
+  - if:
+      - condition: template
+        value_template: "{{ raised }}"
+    then: !input extra_actions

@@ -1,0 +1,101 @@
+blueprint:
+  name: Systemair - Night quiet mode
+  description: >-
+    Lowers the ventilation to a fixed speed at night and returns the unit to
+    Auto in the morning. The unit is switched to Manual while the quiet speed
+    is active. Away, Holiday and Fireplace are left alone.
+
+
+    If Home Assistant starts inside the night window, the quiet speed is applied
+    then too.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/night_quiet.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    fan_entity:
+      name: Ventilation fan
+      selector:
+        entity:
+          domain: fan
+          integration: systemair
+    night_start:
+      name: Night starts
+      default: "22:00:00"
+      selector:
+        time:
+    night_end:
+      name: Night ends
+      default: "06:30:00"
+      selector:
+        time:
+    night_speed:
+      name: Night speed
+      default: "33"
+      selector:
+        select:
+          options:
+            - label: Low
+              value: "33"
+            - label: Normal
+              value: "66"
+    only_weekdays:
+      name: Days the night mode starts on
+      default: [mon, tue, wed, thu, fri, sat, sun]
+      selector:
+        select:
+          multiple: true
+          options: [mon, tue, wed, thu, fri, sat, sun]
+
+mode: restart
+
+variables:
+  fan_entity: !input fan_entity
+  night_speed: !input night_speed
+  night_start: !input night_start
+  night_end: !input night_end
+  only_weekdays: !input only_weekdays
+
+trigger:
+  - platform: time
+    id: night
+    at: !input night_start
+  - platform: time
+    id: morning
+    at: !input night_end
+  - platform: homeassistant
+    id: startup
+    event: start
+
+condition:
+  - condition: template
+    value_template: "{{ state_attr(fan_entity, 'preset_mode') in ['auto', 'manual', 'crowded', 'refresh'] }}"
+
+action:
+  - variables:
+      t: "{{ now().strftime('%H:%M:%S') }}"
+      in_night: >-
+        {% if night_start <= night_end %}{{ night_start <= t < night_end }}
+        {% else %}{{ t >= night_start or t < night_end }}{% endif %}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ (trigger.id == 'night' or (trigger.id == 'startup' and in_night)) and now().strftime('%a') | lower in only_weekdays }}"
+        sequence:
+          - action: fan.set_percentage
+            target:
+              entity_id: !input fan_entity
+            data:
+              percentage: "{{ night_speed | int }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.id == 'morning' or (trigger.id == 'startup' and not in_night) }}"
+          - condition: template
+            value_template: "{{ state_attr(fan_entity, 'preset_mode') == 'manual' }}"
+        sequence:
+          - action: fan.set_preset_mode
+            target:
+              entity_id: !input fan_entity
+            data:
+              preset_mode: auto

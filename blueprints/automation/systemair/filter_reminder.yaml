@@ -1,0 +1,127 @@
+blueprint:
+  name: Systemair - Filter change reminder
+  description: >-
+    Sends a notification when the filter has N days left, and again every week
+    (on the chosen weekday) while the filter is overdue.
+
+
+    Uses the "Filter remaining time" sensor, which is reported in days in Home
+    Assistant (seconds on older installs; both are handled). The unit shows 0
+    when the filter is overdue. After changing the filter, press "Reset filter
+    timer" on the unit's device so the reminders stop.
+  domain: automation
+  author: systemair_ha
+  source_url: https://github.com/nobless/systemair_ha/blob/main/blueprints/automation/systemair/filter_reminder.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    filter_sensor:
+      name: Filter remaining time sensor
+      selector:
+        entity:
+          domain: sensor
+          integration: systemair
+          device_class: duration
+    days_left:
+      name: Notify when this many days are left
+      default: 14
+      selector:
+        number:
+          min: 1
+          max: 90
+          unit_of_measurement: days
+          mode: slider
+    overdue_weekday:
+      name: Weekday for overdue reminders
+      default: mon
+      selector:
+        select:
+          options:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+    reminder_time:
+      name: Time of day for overdue reminders
+      default: "09:00:00"
+      selector:
+        time:
+    notify_entities:
+      name: Notify
+      description: One or more notify entities (for example a phone from the mobile app).
+      selector:
+        entity:
+          domain: notify
+          multiple: true
+    extra_actions:
+      name: Extra actions (optional)
+      default: []
+      selector:
+        action:
+
+mode: single
+
+trigger_variables:
+  filter_sensor: !input filter_sensor
+  days_left: !input days_left
+
+variables:
+  filter_sensor: !input filter_sensor
+  days_left: !input days_left
+  overdue_weekday: !input overdue_weekday
+  unit: "{{ state_attr(filter_sensor, 'unit_of_measurement') }}"
+  value: "{{ states(filter_sensor) | float(none) }}"
+  remaining_days: >-
+    {% if value is none %}none
+    {% elif unit == 'd' %}{{ value }}
+    {% elif unit == 'h' %}{{ value / 24 }}
+    {% elif unit == 'min' %}{{ value / 1440 }}
+    {% else %}{{ value / 86400 }}{% endif %}
+
+trigger:
+  - platform: template
+    id: soon
+    value_template: >-
+      {% set v = states(filter_sensor) | float(none) %}
+      {% set u = state_attr(filter_sensor, 'unit_of_measurement') %}
+      {% set d = none if v is none else (v if u == 'd' else v / 24 if u == 'h' else v / 1440 if u == 'min' else v / 86400) %}
+      {{ d is not none and d > 0 and d <= (days_left | float) }}
+  - platform: time
+    id: overdue
+    at: !input reminder_time
+
+condition:
+  - condition: template
+    value_template: "{{ remaining_days | float(none) is not none }}"
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: soon
+      - condition: and
+        conditions:
+          - condition: trigger
+            id: overdue
+          - condition: template
+            value_template: "{{ now().strftime('%a') | lower == overdue_weekday }}"
+          - condition: template
+            value_template: "{{ remaining_days | float(1) <= 0 }}"
+
+action:
+  - alias: Send the reminder
+    action: notify.send_message
+    target:
+      entity_id: !input notify_entities
+    data:
+      title: Systemair filter
+      message: >-
+        {% if remaining_days | float(1) <= 0 %}
+        The ventilation filter is overdue. Please replace it.
+        {% else %}
+        The ventilation filter needs replacing in about {{ remaining_days | float | round(0) | int }} days.
+        {% endif %}
+  - alias: Run the extra actions
+    choose: []
+    default: !input extra_actions
