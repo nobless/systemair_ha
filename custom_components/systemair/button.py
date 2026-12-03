@@ -48,6 +48,13 @@ ENTITY_DESCRIPTIONS: tuple[SystemairButtonEntityDescription, ...] = (
         writes_32bit=True,
     ),
     SystemairButtonEntityDescription(
+        key="clear_alarms",
+        translation_key="clear_alarms",
+        icon="mdi:alert-remove-outline",
+        entity_category=EntityCategory.CONFIG,
+        registry=parameter_map["REG_ALARM_CLEAR_ALL"],
+    ),
+    SystemairButtonEntityDescription(
         # Writes Home Assistant's local date and time to HR 6001-6006 in one request.
         key="sync_clock",
         translation_key="sync_clock",
@@ -112,6 +119,9 @@ class SystemairButton(SystemairEntity, ButtonEntity):
             except Exception as exc:
                 LOGGER.error("Failed to reset filter timer: %s", exc)
                 raise HomeAssistantError from exc
+        elif self.entity_description.key == "clear_alarms":
+            LOGGER.info("Clearing all active alarms.")
+            await self.coordinator.set_modbus_data(self.entity_description.registry, 1)
         elif self.entity_description.key == "sync_clock":
             values = clock_register_values(dt_util.now())
             LOGGER.info("Setting unit clock to %04d-%02d-%02d %02d:%02d:%02d", *values)

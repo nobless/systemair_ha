@@ -537,6 +537,9 @@
             },
             "free_cooling_heater_block_counter": {
                 "name": "Free Cooling Heater Block Time"
+            },
+            "active_alarms": {
+                "name": "Active alarms"
             }
         },
         "switch": {
@@ -613,6 +616,9 @@
             },
             "sync_clock": {
                 "name": "Sync clock"
+            },
+            "clear_alarms": {
+                "name": "Clear alarms"
             }
         }
     }
