@@ -213,11 +213,14 @@ def calculate_heat_recovery_efficiency(
     return round(min(max(efficiency, 0.0), 100.0), 1)
 
 
-def calculate_recovered_heat_power(
+def calculate_recovered_heat_power(  # noqa: PLR0913
     airflow_m3h: float | None,
     outdoor_c: float | None,
     supply_c: float | None,
     heater_rise_k: float | None = 0.0,
+    *,
+    extract_c: float | None = None,
+    extract_airflow_m3h: float | None = None,
 ) -> float | None:
     """
     Return the heat the exchanger adds to the supply air, in watts.
@@ -226,13 +229,25 @@ def calculate_recovered_heat_power(
 
     The value is negative when the exchanger cools the supply air (summer
     cooling recovery). Returns None when an input is missing.
+
+    With the extract temperature known, the result is capped at what a perfect
+    exchanger could move: the smaller airflow x heat capacity x (extract - outdoor).
+    Fan motor heat, a heater that is still warm, or sensor offsets can push the
+    supply reading above that, which would otherwise mean exhaust air colder
+    than outdoor air.
     """
     if airflow_m3h is None or outdoor_c is None or supply_c is None or heater_rise_k is None:
         return None
     if airflow_m3h <= 0:
         return 0.0
     delta_k = float(supply_c) - heater_rise_k - float(outdoor_c)
-    return round(float(airflow_m3h) / 3600 * AIR_VOLUMETRIC_HEAT_CAPACITY * delta_k)
+    power = float(airflow_m3h) / 3600 * AIR_VOLUMETRIC_HEAT_CAPACITY * delta_k
+    if extract_c is not None:
+        flow = min(float(airflow_m3h), float(extract_airflow_m3h)) if extract_airflow_m3h else float(airflow_m3h)
+        limit = flow / 3600 * AIR_VOLUMETRIC_HEAT_CAPACITY * (float(extract_c) - float(outdoor_c))
+        # Heating recovery can't exceed a positive limit, cooling recovery a negative one.
+        power = min(power, limit) if limit >= 0 else max(power, limit)
+    return round(power)
 
 
 # Exhaust air sits between outdoor and extract air, so a 0.0 °C EFT reading is only
@@ -1216,6 +1231,10 @@ class SystemairHeatRecoveryPowerSensor(SystemairHeatRecoveryEfficiencySensor):
         context = fan_airflow_context(self.coordinator, "supply")
         return calculate_airflow(context[1], context[0]) if context is not None else None
 
+    def _extract_airflow(self) -> int | None:
+        context = fan_airflow_context(self.coordinator, "extract")
+        return calculate_airflow(context[1], context[0]) if context is not None else None
+
     @property
     def native_value(self) -> float | None:
         """Return the recovered heat power in W."""
@@ -1226,6 +1245,8 @@ class SystemairHeatRecoveryPowerSensor(SystemairHeatRecoveryEfficiencySensor):
             self._temperature("REG_SENSOR_OAT"),
             self._temperature("REG_SENSOR_SAT"),
             self._heater_rise(),
+            extract_c=self._temperature("REG_SENSOR_PDM_EAT_VALUE"),
+            extract_airflow_m3h=self._extract_airflow(),
         )
 
     @property

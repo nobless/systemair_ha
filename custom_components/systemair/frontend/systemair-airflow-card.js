@@ -488,7 +488,13 @@ class SystemairAirflowCard extends HTMLElement {
       const airflow = this._number("extract_airflow");
       let text = "–";
       if (extract !== undefined && recovered !== undefined && airflow) {
-        text = `≈${this._formatNumber(extract - recovered / (airflow * AIR_W_PER_M3H_K), 1)} °C`;
+        let estimate = extract - recovered / (airflow * AIR_W_PER_M3H_K);
+        // Exhaust air can't leave colder than outdoor air or warmer than extract air.
+        const outdoor = this._number("outdoor_temperature");
+        if (outdoor !== undefined) {
+          estimate = Math.min(Math.max(estimate, Math.min(outdoor, extract)), Math.max(outdoor, extract));
+        }
+        text = `≈${this._formatNumber(estimate, 1)} °C`;
       }
       this._set("exhaust_temperature", text, "recovered_power");
     }

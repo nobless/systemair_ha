@@ -107,3 +107,21 @@ class EftNotFittedTest(unittest.TestCase):
         """Any other value is a sensor reading."""
         coordinator = FakeCoordinator("VTR 250/B L 1000W", {"REG_SENSOR_OAT": 6.7, "REG_SENSOR_PDM_EAT_VALUE": 19.1})
         assert not eft_not_fitted(9.3, coordinator)  # noqa: S101
+
+
+class RecoveredHeatLimitTest(unittest.TestCase):
+    """Recovered heat can't exceed what a perfect exchanger moves from the extract air."""
+
+    def test_supply_above_extract_is_capped(self) -> None:
+        """6.9 °C outdoor, 19.0 °C extract, 20.2 °C supply with the heater off: capped at the extract-side maximum."""
+        capped = calculate_recovered_heat_power(92, 6.9, 20.2, 0.0, extract_c=19.0, extract_airflow_m3h=95)
+        assert capped == round(92 / 3600 * 1206 * (19.0 - 6.9))  # noqa: S101
+
+    def test_normal_reading_is_unchanged(self) -> None:
+        """Below the limit nothing changes."""
+        assert calculate_recovered_heat_power(186, 1.1, 18.7, 0.0, extract_c=22.4, extract_airflow_m3h=192) == 1097  # noqa: S101, PLR2004
+
+    def test_summer_cooling_is_capped_too(self) -> None:
+        """30 °C outside, 24 °C extract: cooling can't exceed the 6 K difference."""
+        capped = calculate_recovered_heat_power(200, 30.0, 22.0, 0.0, extract_c=24.0, extract_airflow_m3h=200)
+        assert capped == round(200 / 3600 * 1206 * (24.0 - 30.0))  # noqa: S101
