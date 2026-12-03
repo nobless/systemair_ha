@@ -44,18 +44,24 @@ SAVE_READ_BLOCKS_BASE = (
     (15901, 10),
 )
 
+# Each alarm owns a run of 7 registers (error, alarm, clear, ..., duration).
+# Only read the runs that hold the alarm states we expose. The old 125-register
+# blocks started or ran into addresses the SAVE list doesn't define at all
+# (15190-15300, 15357-15507, 15613-15700); a unit that answers such a read with
+# an illegal-address exception loses the whole block, leaving every alarm
+# sensor Unknown.
 SAVE_READ_BLOCKS_ALARM_DETAILS = (
-    (15016, 125),
-    (15141, 125),
-    (15266, 125),
-    (15391, 125),
-    (15516, 125),
+    (15016, 22),  # frost protection, defrosting, SAF RPM, EAF RPM
+    (15072, 15),  # supply air temperature, extract air temperature
+    (15121, 22),  # rotation guard, filter
+    (15170, 8),  # CO2, low supply air temperature
+    (15530, 15),  # heater overheat, fire alarm, filter warning
 )
 
+# The alarm log is 20 entries of 10 registers each, at 15701-15899.
 SAVE_READ_BLOCKS_ALARM_HISTORY = (
-    (15641, 125),
-    (15766, 125),
-    (15891, 10),
+    (15701, 100),
+    (15801, 99),
 )
 
 SAVE_PROFILE = DeviceProfile(

@@ -124,8 +124,18 @@ class SystemairFan(SystemairEntity, FanEntity):
             return None
         manual = ACTUAL_LEVEL_TO_MANUAL.get(level)
         if manual is None:
-            return 0
+            # Demand (6) and External (7) control have no fixed step, so the
+            # supply fan output is the only honest speed. Reporting 0 here made
+            # the UI show "Off" while the fans were running.
+            return self._running_output_percentage()
         return ordered_list_item_to_percentage(MANUAL_SPEED_LEVELS, manual)
+
+    def _running_output_percentage(self) -> int | None:
+        """Return the supply fan output in %, at least 1 while the fans run."""
+        output = self.coordinator.get_modbus_data(parameter_map["REG_OUTPUT_SAF"])
+        if output is None:
+            return None
+        return max(1, min(100, round(float(output))))
 
     @property
     def preset_mode(self) -> str | None:

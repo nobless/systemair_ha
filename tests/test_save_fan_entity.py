@@ -15,6 +15,8 @@ MANUAL_MODE_REGISTER_VALUE = 1
 AWAY_COMMAND = 6
 AWAY_USER_MODE = 5
 PCT_LOW, PCT_NORMAL, PCT_HIGH = 33, 66, 100
+DEMAND_LEVEL, EXTERNAL_LEVEL = 6, 7
+DEMAND_SAF_OUTPUT = 29
 
 
 def fan_entity(**values: float | None) -> tuple[SystemairFan, FakeCoordinator]:
@@ -42,6 +44,16 @@ class SaveFanEntityTest(unittest.IsolatedAsyncioTestCase):
                 entity, _ = fan_entity(actual=level, saf_output=50, eaf_output=50)
                 assert entity.is_on is True
                 assert entity.percentage == pct
+
+    def test_demand_and_external_levels_report_fan_output(self) -> None:
+        """Demand/External control has no step, so the supply fan output is the speed, never 0 while running."""
+        for level in (DEMAND_LEVEL, EXTERNAL_LEVEL):
+            with self.subTest(level=level):
+                entity, _ = fan_entity(actual=level, saf_output=29, eaf_output=30)
+                assert entity.is_on is True
+                assert entity.percentage == DEMAND_SAF_OUTPUT
+        entity, _ = fan_entity(actual=DEMAND_LEVEL, saf_output=0.4, eaf_output=30)
+        assert entity.percentage == 1
 
     def test_stopped_fans_report_off(self) -> None:
         """Zero fan outputs mean off and 0 %."""

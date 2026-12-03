@@ -44,8 +44,8 @@ class SaveBaselineTest(unittest.TestCase):
     def test_save_read_blocks_are_unchanged(self) -> None:
         """The SAVE polling blocks must stay stable during profile refactoring."""
         assert READ_BLOCKS_BASE == EXPECTED_SAVE_READ_BLOCKS_BASE  # noqa: S101
-        assert READ_BLOCKS_ALARM_DETAILS == [(15016, 125), (15141, 125), (15266, 125), (15391, 125), (15516, 125)]  # noqa: S101
-        assert READ_BLOCKS_ALARM_HISTORY == [(15641, 125), (15766, 125), (15891, 10)]  # noqa: S101
+        assert READ_BLOCKS_ALARM_DETAILS == [(15016, 22), (15072, 15), (15121, 22), (15170, 8), (15530, 15)]  # noqa: S101
+        assert READ_BLOCKS_ALARM_HISTORY == [(15701, 100), (15801, 99)]  # noqa: S101
 
     def test_save_key_registers_are_unchanged(self) -> None:
         """The SAVE entity-critical register addresses must stay stable."""
