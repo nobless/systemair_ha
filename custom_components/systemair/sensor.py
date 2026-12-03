@@ -145,6 +145,21 @@ def systemair_timestamp_to_datetime(value: float) -> datetime | None:
     return datetime.fromtimestamp(unix_seconds, tz=UTC)
 
 
+def calculate_heater_power(rated_power_w: float | None, heater_output: float | None, *, is_percentage: bool) -> float | None:
+    """
+    Estimate electric heater power from its rated power and live output.
+
+    SAVE units drive the electric heater through a TRIAC with a 0-100 % duty
+    cycle, so the average power is the rated power scaled by that percentage.
+    Profiles that only expose an on/off signal fall back to full rated power.
+    """
+    if rated_power_w is None or heater_output is None:
+        return None
+    if is_percentage:
+        return float(rated_power_w) * min(max(float(heater_output), 0), 100) / 100
+    return float(rated_power_w) if heater_output else 0.0
+
+
 def calculate_airflow(max_airflow_m3h: float | None, fan_output_percentage: float | None) -> int | None:
     """Estimate whole-unit airflow from the live fan output percentage."""
     if max_airflow_m3h is None or fan_output_percentage is None:
@@ -198,6 +213,14 @@ ENERGY_SENSORS: tuple[SystemairEnergySensorEntityDescription, ...] = (
         power_sensor_key="extract_fan_power",
     ),
     SystemairEnergySensorEntityDescription(
+        key="heater_energy",
+        translation_key="heater_energy",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        power_sensor_key="heater_power",
+    ),
+    SystemairEnergySensorEntityDescription(
         key="total_energy",
         translation_key="total_energy",
         device_class=SensorDeviceClass.ENERGY,
@@ -218,6 +241,13 @@ POWER_SENSORS: tuple[SystemairPowerSensorEntityDescription, ...] = (
     SystemairPowerSensorEntityDescription(
         key="extract_fan_power",
         translation_key="extract_fan_power",
+        device_class=SensorDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SystemairPowerSensorEntityDescription(
+        key="heater_power",
+        translation_key="heater_power",
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
@@ -581,6 +611,28 @@ def airflow_sensor_descriptions(model: str, profile: DeviceProfile) -> tuple[Sys
     return tuple(desc for desc in AIRFLOW_SENSORS if specs.get(f"{desc.fan_side}_fans", 0))
 
 
+HEATER_SENSOR_KEYS = frozenset({"heater_power", "heater_energy"})
+
+
+def has_electric_heater(model: str, profile: DeviceProfile) -> bool:
+    """Return whether the model has a rated heater and the profile exposes its output."""
+    specs = resolve_model_specs(model, profile.model_aliases)
+    power_registers = profile.power_registers
+    return bool(specs and specs.get("heater_power") and power_registers is not None and power_registers.heater_output)
+
+
+def power_sensor_descriptions(model: str, profile: DeviceProfile) -> tuple[SystemairPowerSensorEntityDescription, ...]:
+    """Return power sensors that apply to the selected unit model."""
+    with_heater = has_electric_heater(model, profile)
+    return tuple(desc for desc in POWER_SENSORS if with_heater or desc.key not in HEATER_SENSOR_KEYS)
+
+
+def energy_sensor_descriptions(model: str, profile: DeviceProfile) -> tuple[SystemairEnergySensorEntityDescription, ...]:
+    """Return energy sensors that apply to the selected unit model."""
+    with_heater = has_electric_heater(model, profile)
+    return tuple(desc for desc in ENERGY_SENSORS if with_heater or desc.key not in HEATER_SENSOR_KEYS)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: SystemairConfigEntry,
@@ -601,7 +653,11 @@ async def async_setup_entry(
             SystemairAirflowSensor(coordinator=coordinator, entity_description=desc)
             for desc in airflow_sensor_descriptions(entry.runtime_data.model, profile)
         ]
-        power_sensors_map = {desc.key: SystemairPowerSensor(coordinator=coordinator, entity_description=desc) for desc in POWER_SENSORS}
+        model = entry.runtime_data.model
+        power_sensors_map = {
+            desc.key: SystemairPowerSensor(coordinator=coordinator, entity_description=desc)
+            for desc in power_sensor_descriptions(model, profile)
+        }
         power_sensors = list(power_sensors_map.values())
         energy_sensors = [
             SystemairEnergySensor(
@@ -609,7 +665,7 @@ async def async_setup_entry(
                 entity_description=desc,
                 power_sensor=power_sensors_map[desc.power_sensor_key],
             )
-            for desc in ENERGY_SENSORS
+            for desc in energy_sensor_descriptions(model, profile)
         ]
         entities.extend([*airflow_sensors, *power_sensors, *energy_sensors])
 
@@ -842,6 +898,12 @@ class SystemairPowerSensor(SystemairEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the calculated power consumption."""
+        if (power := self._power_values()) is None:
+            return None
+        return power.get(self.entity_description.key)
+
+    def _power_values(self) -> dict[str, float] | None:
+        """Calculate every power estimate from the live outputs and model specs."""
         if self.coordinator.data is None:
             return None
 
@@ -864,39 +926,54 @@ class SystemairPowerSensor(SystemairEntity, SensorEntity):
 
         supply_register = profile.registry.get(power_registers.supply_output)
         extract_register = profile.registry.get(power_registers.extract_output)
-        heater_register = profile.registry.get(power_registers.heater_output) if power_registers.heater_output else None
         if supply_register is None or extract_register is None:
             return None
 
         supply_fan_pct = self.coordinator.get_modbus_data(supply_register)
         extract_fan_pct = self.coordinator.get_modbus_data(extract_register)
-        heater_output = self.coordinator.get_modbus_data(heater_register) if heater_register else 0
 
         if (num_supply_fans and supply_fan_pct is None) or (num_extract_fans and extract_fan_pct is None):
             return None
 
-        if supply_fan_pct is None:
-            supply_fan_pct = 0
-        if extract_fan_pct is None:
-            extract_fan_pct = 0
-        if heater_output is None:
-            heater_output = 0
+        supply_power = ((float(supply_fan_pct or 0) / 100) ** fan_power_exponent) * fan_power * num_supply_fans
+        extract_power = ((float(extract_fan_pct or 0) / 100) ** fan_power_exponent) * fan_power * num_extract_fans
+        heater_power = estimated_heater_power(self.coordinator)
 
-        supply_power = ((float(supply_fan_pct) / 100) ** fan_power_exponent) * fan_power * num_supply_fans
-        extract_power = ((float(extract_fan_pct) / 100) ** fan_power_exponent) * fan_power * num_extract_fans
-        heater_power = specs.get("heater_power", 0)
-        if power_registers.heater_output_is_percentage:
-            heater_power *= float(heater_output) / 100
-        elif not heater_output:
-            heater_power = 0
-
-        power_map = {
+        power = {
             "supply_fan_power": round(supply_power, 1),
             "extract_fan_power": round(extract_power, 1),
-            "total_power": round(base_power + supply_power + extract_power + heater_power, 1),
+            "total_power": round(base_power + supply_power + extract_power + (heater_power or 0), 1),
         }
+        if heater_power is not None:
+            power["heater_power"] = round(heater_power, 1)
+        return power
 
-        return power_map.get(self.entity_description.key)
+
+def estimated_heater_power(coordinator: SystemairDataUpdateCoordinator) -> float | None:
+    """
+    Return the estimated electric heater power in watts.
+
+    Returns 0 for models without a rated heater and None when the heater
+    output cannot be read.
+    """
+    profile = coordinator.config_entry.runtime_data.profile
+    power_registers = profile.power_registers
+    specs = resolve_model_specs(coordinator.config_entry.runtime_data.model, profile.model_aliases)
+    if power_registers is None or not specs:
+        return None
+
+    rated_power = specs.get("heater_power", 0)
+    if not rated_power or not power_registers.heater_output:
+        return 0.0
+
+    register = profile.registry.get(power_registers.heater_output)
+    if register is None:
+        return None
+    return calculate_heater_power(
+        rated_power,
+        coordinator.get_modbus_data(register),
+        is_percentage=power_registers.heater_output_is_percentage,
+    )
 
 
 class SystemairEnergySensor(SystemairEntity, RestoreSensor):

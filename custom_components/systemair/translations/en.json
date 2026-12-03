@@ -528,6 +528,9 @@
             "extract_fan_power": {
                 "name": "Extract Fan Power"
             },
+            "heater_power": {
+                "name": "Heater Power"
+            },
             "total_power": {
                 "name": "Total Power Consumption"
             },
@@ -536,6 +539,9 @@
             },
             "extract_fan_energy": {
                 "name": "Extract Fan Energy"
+            },
+            "heater_energy": {
+                "name": "Heater Energy"
             },
             "total_energy": {
                 "name": "Total Energy Consumption"

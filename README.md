@@ -217,8 +217,8 @@ Over Modbus TCP and Serial, SAVE units are asked for the model name they store i
 *   **Fan Speeds:** Supply & Extract Air Fan RPM, Supply & Extract Air Fan Regulated Speed (%).
 *   **Heater:** Heater Output Value (%).
 *   **Estimated Airflow:** Supply and Extract Airflow (m³/h), calculated as the live fan output percentage multiplied by the selected model's maximum airflow. A separately measured or commissioned maximum can be configured for each side.
-*   **Estimated Power:** Supply Fan, Extract Fan, and Total Power (W), calculated from the selected model's fan and heater specifications together with live fan and heater output values.
-*   **Estimated Energy:** Supply Fan, Extract Fan, and Total Energy (kWh), accumulated by integrating the corresponding estimated power values over time.
+*   **Estimated Power:** Supply Fan, Extract Fan, Heater, and Total Power (W), calculated from the selected model's fan and heater specifications together with live fan and heater output values. Heater power is the model's rated electric heater power multiplied by the heater TRIAC output (%), and is only created for models with an electric heater.
+*   **Estimated Energy:** Supply Fan, Extract Fan, Heater, and Total Energy (kWh), accumulated by integrating the corresponding estimated power values over time. These are `total_increasing` energy sensors, so they can be added to the Energy dashboard (for example Heater Energy as an individual device).
 *   **Diagnostics:** Indoor Air Quality, Active Demand Controller, Defrosting State.
 *   **Filter:** Filter Remaining Time (in seconds) and the date the filter was last replaced.
 *   **Timed modes:** Time left in the active Away, Holiday, Fireplace, Refresh or Crowded mode.

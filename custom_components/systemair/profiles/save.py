@@ -81,6 +81,8 @@ SAVE_PROFILE = DeviceProfile(
     power_registers=ProfilePowerRegisters(
         supply_output="REG_OUTPUT_SAF",
         extract_output="REG_OUTPUT_EAF",
-        heater_output="REG_OUTPUT_TRIAC",
+        # The electric heater is PWM-driven through the TRIAC; register 2149 is its duty cycle in %.
+        heater_output="REG_PWM_TRIAC_OUTPUT",
+        heater_output_is_percentage=True,
     ),
 )
