@@ -533,7 +533,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="filter_last_replaced",
         translation_key="filter_last_replaced",
-        icon="mdi:air-filter",
         device_class=SensorDeviceClass.TIMESTAMP,
         registry=parameter_map["REG_FILTER_REPLACEMENT_TIME_L"],
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -541,7 +540,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="user_mode_remaining_time",
         translation_key="user_mode_remaining_time",
-        icon="mdi:timer-sand",
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.SECONDS,
         suggested_unit_of_measurement=UnitOfTime.MINUTES,
@@ -550,7 +548,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="free_cooling_state",
         translation_key="free_cooling_state",
-        icon="mdi:snowflake-thermometer",
         device_class=SensorDeviceClass.ENUM,
         options=list(FREE_COOLING_STATE_MAP.values()),
         registry=parameter_map["REG_FREE_COOLING_STATE"],
@@ -559,7 +556,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="free_cooling_heater_block_counter",
         translation_key="free_cooling_heater_block_counter",
-        icon="mdi:timer-lock-outline",
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -569,7 +565,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="iaq_level",
         translation_key="iaq_level",
-        icon="mdi:air-filter",
         device_class=SensorDeviceClass.ENUM,
         options=["Perfect", "Good", "Improving"],
         registry=parameter_map["REG_IAQ_LEVEL"],
@@ -577,7 +572,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="demand_active_controller",
         translation_key="demand_active_controller",
-        icon="mdi:tune-variant",
         device_class=SensorDeviceClass.ENUM,
         options=["CO2", "RH"],
         registry=parameter_map["REG_DEMC_ACTIVE_CONTROLLER"],
@@ -586,7 +580,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="auto_mode_source",
         translation_key="auto_mode_source",
-        icon="mdi:auto-mode",
         device_class=SensorDeviceClass.ENUM,
         options=list(AUTO_MODE_SOURCE_MAP.values()),
         registry=parameter_map["REG_DEMC_AUTO_MODE_SOURCE"],
@@ -595,7 +588,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="defrosting_state",
         translation_key="defrosting_state",
-        icon="mdi:snowflake-alert",
         device_class=SensorDeviceClass.ENUM,
         options=["Normal", "Bypass", "Stop", "Secondary air", "Error"],
         registry=parameter_map["REG_DEFROSTING_STATE"],
@@ -604,7 +596,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="summer_winter_state",
         translation_key="summer_winter_state",
-        icon="mdi:sun-snowflake",
         device_class=SensorDeviceClass.ENUM,
         options=["Summer", "Winter", "Identifying"],
         registry=parameter_map["REG_SUMMER_WINTER_STATE"],
@@ -624,7 +615,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="active_alarms",
         translation_key="active_alarms",
-        icon="mdi:alert-circle-outline",
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
         registry=parameter_map["REG_ALARM_AMOUNT_ACTIVE"],
@@ -632,7 +622,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="alarm_history",
         translation_key="alarm_history",
-        icon="mdi:history",
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )

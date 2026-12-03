@@ -425,7 +425,6 @@ D24810_SELECT_ENTITIES = (
         key="fan_speed_level",
         register_key="REG_FAN_SPEED_LEVEL",
         translation_key="fan_speed_level",
-        icon="mdi:fan",
         options_map={0: "off", 1: "low", 2: "normal", 3: "high", 4: "auto"},
     ),
 )

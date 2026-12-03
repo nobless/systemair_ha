@@ -50,7 +50,6 @@ ENTITY_DESCRIPTIONS: tuple[SystemairButtonEntityDescription, ...] = (
     SystemairButtonEntityDescription(
         key="clear_alarms",
         translation_key="clear_alarms",
-        icon="mdi:alert-remove-outline",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_ALARM_CLEAR_ALL"],
     ),
@@ -58,7 +57,6 @@ ENTITY_DESCRIPTIONS: tuple[SystemairButtonEntityDescription, ...] = (
         # Writes Home Assistant's local date and time to HR 6001-6006 in one request.
         key="sync_clock",
         translation_key="sync_clock",
-        icon="mdi:clock-check-outline",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_TIME_YEAR"],
     ),

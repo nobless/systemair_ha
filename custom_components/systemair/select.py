@@ -69,7 +69,6 @@ def _user_mode_fan_level_descriptions() -> tuple[SystemairSelectEntityDescriptio
                 SystemairSelectEntityDescription(
                     key=f"{mode_key}_{fan_key}_fan_level",
                     translation_key=f"{mode_key}_{fan_key}_fan_level",
-                    icon="mdi:fan",
                     entity_category=EntityCategory.CONFIG,
                     entity_registry_enabled_default=False,
                     registry=registry,
@@ -83,7 +82,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="temperature_control_mode",
         translation_key="temperature_control_mode",
-        icon="mdi:thermostat",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_TC_CONTROL_MODE"],
         options_map={
@@ -95,7 +93,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="fan_regulation_unit",
         translation_key="fan_regulation_unit",
-        icon="mdi:fan-speed-1",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_FAN_REGULATION_UNIT"],
         options_map={
@@ -109,7 +106,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="defrosting_mode",
         translation_key="defrosting_mode",
-        icon="mdi:snowflake-melt",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_DEFROSTING_MODE"],
         options_map={
@@ -121,7 +117,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="demand_control_min_fan_level",
         translation_key="demand_control_min_fan_level",
-        icon="mdi:fan-chevron-down",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_IAQ_SPEED_LEVEL_MIN"],
         options_map={
@@ -132,7 +127,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="demand_control_max_fan_level",
         translation_key="demand_control_max_fan_level",
-        icon="mdi:fan-chevron-up",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_IAQ_SPEED_LEVEL_MAX"],
         options_map={
@@ -144,7 +138,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="free_cooling_supply_fan_level",
         translation_key="free_cooling_supply_fan_level",
-        icon="mdi:fan",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_FREE_COOLING_MIN_SPEED_LEVEL_SAF"],
         options_map={
@@ -156,7 +149,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="free_cooling_extract_fan_level",
         translation_key="free_cooling_extract_fan_level",
-        icon="mdi:fan",
         entity_category=EntityCategory.CONFIG,
         registry=parameter_map["REG_FREE_COOLING_MIN_SPEED_LEVEL_EAF"],
         options_map={

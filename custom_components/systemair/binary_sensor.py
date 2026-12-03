@@ -68,7 +68,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairBinarySensorEntityDescription(
         key="free_cooling_reliable_temperatures",
         translation_key="free_cooling_reliable_temperatures",
-        icon="mdi:thermometer-check",
         entity_category=EntityCategory.DIAGNOSTIC,
         registry=parameter_map["REG_FREE_COOLING_RELIABLE_TEMPERATURES"],
     ),

@@ -230,6 +230,9 @@
             },
             "free_cooling_reliable_temperatures": {
                 "name": "Достоверность температур свободного охлаждения"
+            },
+            "manual_fan_stop_allowed": {
+                "name": "Разрешить ручную остановку вентилятора"
             }
         },
         "climate": {

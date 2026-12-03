@@ -230,6 +230,9 @@
             },
             "free_cooling_reliable_temperatures": {
                 "name": "Free Cooling Temperatures Reliable"
+            },
+            "manual_fan_stop_allowed": {
+                "name": "Allow manual fan stop"
             }
         },
         "climate": {
