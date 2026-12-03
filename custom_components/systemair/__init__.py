@@ -121,7 +121,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
             translation_placeholders={"profile": profile.profile_id, "api_type": api_type},
         )
 
-    _log_setup(entry, api_type, profile)
+    _log_setup(entry, api_type, profile, version=async_get_loaded_integration(hass, entry.domain).version)
     if api_type == API_TYPE_MODBUS_WEBAPI:
         max_registers = entry.options.get(CONF_WEB_API_MAX_REGISTERS, DEFAULT_WEB_API_MAX_REGISTERS)
         client = SystemairWebApiClient(
@@ -227,13 +227,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
     await hass.config_entries.async_forward_entry_setups(entry, _profile_platforms(profile))
 
 
-def _log_setup(entry: SystemairConfigEntry, api_type: str, profile: DeviceProfile) -> None:
-    """Log the connection settings an entry is set up with, without credentials."""
+def _log_setup(entry: SystemairConfigEntry, api_type: str, profile: DeviceProfile, *, version: object = None) -> None:
+    """Log the integration version and the connection settings an entry is set up with, without credentials."""
     if not LOGGER.isEnabledFor(logging.DEBUG):
         return
     LOGGER.debug(
-        "Setting up %s (entry %s): connection %s, profile %s, options %s",
+        "Setting up %s with Systemair integration %s (entry %s): connection %s, profile %s, options %s",
         entry.title,
+        version,
         entry.entry_id,
         api_type,
         profile.profile_id,
