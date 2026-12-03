@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import (
     CONF_HOST,
     CONF_IP_ADDRESS,
@@ -14,6 +17,7 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
@@ -57,6 +61,7 @@ from .systemair_api.utils.exceptions import SystemairError
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.typing import ConfigType
 
     from .profiles.base import DeviceProfile
 
@@ -71,6 +76,24 @@ PLATFORMS: list[Platform] = [
     Platform.NUMBER,
     Platform.SELECT,
 ]
+
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+CARD_FILENAME = "systemair-airflow-card.js"
+CARD_URL = f"/{DOMAIN}/{CARD_FILENAME}"
+CARD_PATH = Path(__file__).parent / "frontend" / CARD_FILENAME
+
+
+async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
+    """Serve the airflow diagram dashboard card and load it on every dashboard."""
+    if hass.http is None:
+        return True
+    integration = async_get_loaded_integration(hass, DOMAIN)
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(CARD_PATH), cache_headers=True)])
+    # The version query string makes browsers fetch the new card after an update.
+    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
+    return True
 
 
 def _profile_platforms(profile: DeviceProfile) -> list[Platform]:
