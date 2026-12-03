@@ -281,6 +281,12 @@
                             "away": "Away",
                             "holiday": "Holiday"
                         }
+                    },
+                    "eco_mode": {
+                        "name": "ECO mode"
+                    },
+                    "eco_mode_active": {
+                        "name": "ECO mode active"
                     }
                 }
             }

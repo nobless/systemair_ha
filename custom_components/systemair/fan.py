@@ -145,6 +145,18 @@ class SystemairFan(SystemairEntity, FanEntity):
             return None
         return VALUE_TO_PRESET_MODE_MAP.get(int(mode), PRESET_MODE_MANUAL)
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Show whether ECO mode is enabled and currently active on the unit."""
+        enabled = self.coordinator.get_modbus_data(parameter_map["REG_ECO_MODE_ON_OFF"])
+        active = self.coordinator.get_modbus_data(parameter_map["REG_ECO_MODE_ACTIVE"])
+        if enabled is None and active is None:
+            return None
+        return {
+            "eco_mode": None if enabled is None else bool(enabled),
+            "eco_mode_active": None if active is None else bool(active),
+        }
+
     async def _write(self, short: str, value: int) -> None:
         try:
             if short == "REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF":

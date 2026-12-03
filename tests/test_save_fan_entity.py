@@ -30,6 +30,8 @@ def fan_entity(**values: float | None) -> tuple[SystemairFan, FakeCoordinator]:
             "REG_USERMODE_MODE": values.get("user_mode"),
             "REG_OUTPUT_SAF": values.get("saf_output"),
             "REG_OUTPUT_EAF": values.get("eaf_output"),
+            "REG_ECO_MODE_ON_OFF": values.get("eco_on"),
+            "REG_ECO_MODE_ACTIVE": values.get("eco_active"),
         }
     )
     return SystemairFan(coordinator), coordinator
@@ -56,6 +58,12 @@ class SaveFanEntityTest(unittest.IsolatedAsyncioTestCase):
                 assert entity.percentage == DEMAND_SAF_OUTPUT
         entity, _ = fan_entity(actual=DEMAND_LEVEL, saf_output=0.4, eaf_output=30)
         assert entity.percentage == 1
+
+    def test_eco_mode_attributes(self) -> None:
+        """The fan card shows whether ECO mode is on and active."""
+        entity, _ = fan_entity(eco_on=True, eco_active=False)
+        assert entity.extra_state_attributes == {"eco_mode": True, "eco_mode_active": False}
+        assert fan_entity()[0].extra_state_attributes is None
 
     def test_stopped_fans_report_off(self) -> None:
         """Zero fan outputs mean off and 0 %."""
