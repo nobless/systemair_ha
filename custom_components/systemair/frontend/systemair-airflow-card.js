@@ -94,12 +94,16 @@ const SVG = `
   </g>
   <text id="setpoint" class="setpoint" x="360" y="59" text-anchor="middle"></text>
 
-  <!-- Direction arrows -->
-  <g stroke-width="4" stroke-linecap="round" marker-end="url(#arrowHead)">
-    <line x1="40" y1="68" x2="40" y2="86" stroke="var(--sa-cold)"/>
-    <line x1="115" y1="88" x2="115" y2="72" stroke="var(--sa-exhaust)"/>
-    <line x1="290" y1="68" x2="290" y2="86" stroke="var(--sa-warm)"/>
-    <line x1="360" y1="88" x2="360" y2="72" stroke="var(--sa-supply)"/>
+  <!-- Direction chevrons -->
+  <g fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 64 L40 71 L48 64" stroke="var(--sa-cold)" opacity="0.45"/>
+    <path d="M32 74 L40 81 L48 74" stroke="var(--sa-cold)"/>
+    <path d="M107 81 L115 74 L123 81" stroke="var(--sa-exhaust)" opacity="0.45"/>
+    <path d="M107 71 L115 64 L123 71" stroke="var(--sa-exhaust)"/>
+    <path d="M282 64 L290 71 L298 64" stroke="var(--sa-warm)" opacity="0.45"/>
+    <path d="M282 74 L290 81 L298 74" stroke="var(--sa-warm)"/>
+    <path d="M352 81 L360 74 L368 81" stroke="var(--sa-supply)" opacity="0.45"/>
+    <path d="M352 71 L360 64 L368 71" stroke="var(--sa-supply)"/>
   </g>
 
   <!-- Ducts, each drawn in the direction the air moves -->
@@ -108,6 +112,13 @@ const SVG = `
     <path d="M150 250 H115 V94" stroke="var(--sa-exhaust)"/>
     <path d="M290 94 V250 H250" stroke="var(--sa-warm)"/>
     <path d="M250 330 H360 V94" stroke="var(--sa-warm)"/>
+  </g>
+  <!-- Duct mouths -->
+  <g class="mouth">
+    <rect x="28" y="89" width="24" height="8" rx="4" fill="var(--sa-cold)"/>
+    <rect x="103" y="89" width="24" height="8" rx="4" fill="var(--sa-exhaust)"/>
+    <rect x="278" y="89" width="24" height="8" rx="4" fill="var(--sa-warm)"/>
+    <rect x="348" y="89" width="24" height="8" rx="4" fill="var(--sa-warm)"/>
   </g>
   <g class="flow" fill="none" stroke-width="3" stroke-linecap="round">
     <path id="flow_outdoor" d="M40 94 V330 H150"/>
@@ -118,10 +129,16 @@ const SVG = `
 
   <!-- Filters -->
   <g class="filter" id="filters" data-key="filter_remaining">
-    <rect x="18" y="140" width="44" height="22" rx="2"/>
-    <path d="M22 158 L29 144 L36 158 L43 144 L50 158 L57 144"/>
-    <rect x="268" y="110" width="44" height="22" rx="2"/>
-    <path d="M272 128 L279 114 L286 128 L293 114 L300 128 L307 114"/>
+    <g class="filter-unit">
+      <rect class="filter-body" x="16" y="134" width="48" height="34" rx="7"/>
+      <text class="filter-label" x="40" y="144" text-anchor="middle">FILTER</text>
+      <path class="pleats" d="M22 162 L26 149 L30 162 L34 149 L38 162 L42 149 L46 162 L50 149 L54 162 L58 149"/>
+    </g>
+    <g class="filter-unit">
+      <rect class="filter-body" x="266" y="104" width="48" height="34" rx="7"/>
+      <text class="filter-label" x="290" y="114" text-anchor="middle">FILTER</text>
+      <path class="pleats" d="M272 132 L276 119 L280 132 L284 119 L288 132 L292 119 L296 132 L300 119 L304 132 L308 119"/>
+    </g>
   </g>
 
   <!-- Extract humidity -->
@@ -212,12 +229,15 @@ const STYLE = `
   .light { fill: var(--sa-light); }
   .label.light { opacity: 0.85; }
   .mode { font-size: 17px; font-weight: 500; }
-  .filter rect { fill: var(--sa-part); }
-  .filter path { fill: none; stroke: #6b7078; stroke-width: 1.5; }
+  .filter-body { fill: #2b3038; stroke: #4a515c; stroke-width: 1.5; }
+  .filter-label { font-size: 7px; letter-spacing: 1px; fill: #9aa3af; }
+  .pleats { fill: none; stroke: #c9ccd1; stroke-width: 1.6; stroke-linejoin: round; }
   .fan circle { fill: var(--sa-part); }
   .fan text { font-size: 13px; fill: #22252a; }
-  .filter.warn rect { fill: #f2c94c; }
-  .filter.alarm rect { fill: #eb5757; }
+  .filter.warn .filter-body { stroke: #f2c94c; }
+  .filter.warn .pleats { stroke: #f2c94c; }
+  .filter.alarm .filter-body { stroke: #eb5757; }
+  .filter.alarm .pleats { stroke: #eb5757; }
   #filter_remaining.warn { fill: #f2c94c; }
   #filter_remaining.alarm { fill: #eb5757; }
   .heater-body { fill: #2b3038; stroke: #4a515c; stroke-width: 1.5; }
