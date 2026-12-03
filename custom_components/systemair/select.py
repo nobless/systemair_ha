@@ -73,6 +73,29 @@ ENTITY_DESCRIPTIONS = (
         },
     ),
     SystemairSelectEntityDescription(
+        key="demand_control_min_fan_level",
+        translation_key="demand_control_min_fan_level",
+        icon="mdi:fan-chevron-down",
+        entity_category=EntityCategory.CONFIG,
+        registry=parameter_map["REG_IAQ_SPEED_LEVEL_MIN"],
+        options_map={
+            2: "low",
+            3: "normal",
+        },
+    ),
+    SystemairSelectEntityDescription(
+        key="demand_control_max_fan_level",
+        translation_key="demand_control_max_fan_level",
+        icon="mdi:fan-chevron-up",
+        entity_category=EntityCategory.CONFIG,
+        registry=parameter_map["REG_IAQ_SPEED_LEVEL_MAX"],
+        options_map={
+            3: "normal",
+            4: "high",
+            5: "maximum",
+        },
+    ),
+    SystemairSelectEntityDescription(
         key="free_cooling_supply_fan_level",
         translation_key="free_cooling_supply_fan_level",
         icon="mdi:fan",

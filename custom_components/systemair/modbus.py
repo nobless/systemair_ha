@@ -191,7 +191,7 @@ parameters_list = [
         sig=IntegerType.UINT,
         reg_type=RegisterType.Holding,
         short="REG_DEMC_CO2_SETTINGS_SP",
-        description="CO2 setpoint, %.",
+        description="CO2 setpoint, ppm.",
         min_value=100,
         max_value=2000,
     ),

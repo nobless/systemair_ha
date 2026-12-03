@@ -365,6 +365,19 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         registry=parameter_map["REG_ROTOR_RH_TRANSFER_CTRL_SETPOINT"],
     ),
     SystemairNumberEntityDescription(
+        # Only useful with a CO2 sensor connected, so hidden by default.
+        key="co2_setpoint",
+        translation_key="co2_setpoint",
+        entity_category=EntityCategory.CONFIG,
+        device_class=NumberDeviceClass.CO2,
+        native_step=10,
+        mode=NumberMode.BOX,
+        native_unit_of_measurement=UNIT_PARTS_PER_MILLION,
+        icon="mdi:molecule-co2",
+        registry=parameter_map["REG_DEMC_CO2_SETTINGS_SP"],
+        entity_registry_enabled_default=False,
+    ),
+    SystemairNumberEntityDescription(
         key="rh_setpoint_summer",
         translation_key="rh_setpoint_summer",
         entity_category=EntityCategory.CONFIG,

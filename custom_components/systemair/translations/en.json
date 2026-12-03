@@ -341,6 +341,9 @@
             },
             "moisture_transfer_setpoint": {
                 "name": "Moisture Transfer Setpoint"
+            },
+            "co2_setpoint": {
+                "name": "Demand Control: CO2 Setpoint"
             }
         },
         "sensor": {
@@ -554,6 +557,12 @@
             },
             "daylight_saving_time": {
                 "name": "Automatic daylight saving time"
+            },
+            "rh_demand_control": {
+                "name": "Demand Control: Humidity"
+            },
+            "co2_demand_control": {
+                "name": "Demand Control: CO2"
             }
         },
         "select": {
@@ -603,6 +612,21 @@
             },
             "free_cooling_extract_fan_level": {
                 "name": "Free Cooling: Extract Fan Level",
+                "state": {
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "demand_control_min_fan_level": {
+                "name": "Demand Control: Minimum Fan Level",
+                "state": {
+                    "low": "Low",
+                    "normal": "Normal"
+                }
+            },
+            "demand_control_max_fan_level": {
+                "name": "Demand Control: Maximum Fan Level",
                 "state": {
                     "normal": "Normal",
                     "high": "High",

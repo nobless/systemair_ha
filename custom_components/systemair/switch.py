@@ -53,6 +53,22 @@ ENTITY_DESCRIPTIONS = (
         entity_category=EntityCategory.CONFIG,
     ),
     SystemairSwitchEntityDescription(
+        key="rh_demand_control",
+        translation_key="rh_demand_control",
+        icon="mdi:water-percent",
+        registry=parameter_map["REG_DEMC_RH_SETTINGS_ON_OFF"],
+        entity_category=EntityCategory.CONFIG,
+    ),
+    SystemairSwitchEntityDescription(
+        # Only useful with a CO2 sensor connected, so hidden by default.
+        key="co2_demand_control",
+        translation_key="co2_demand_control",
+        icon="mdi:molecule-co2",
+        registry=parameter_map["REG_DEMC_CO2_SETTINGS_ON_OFF"],
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
+    ),
+    SystemairSwitchEntityDescription(
         key="daylight_saving_time",
         translation_key="daylight_saving_time",
         icon="mdi:clock-time-four-outline",
