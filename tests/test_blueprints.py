@@ -77,7 +77,7 @@ class BlueprintTest(unittest.IsolatedAsyncioTestCase):
         self._tmp.cleanup()
 
     def test_blueprints_exist(self) -> None:
-        self.assertEqual(len(BLUEPRINTS), 7)
+        self.assertEqual(len(BLUEPRINTS), 8)
 
     async def test_each_blueprint_is_valid(self) -> None:
         for path in BLUEPRINTS:
