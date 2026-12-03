@@ -99,6 +99,10 @@ class SystemairApiClientCommunicationError(
     """Exception to indicate a communication error."""
 
 
+class SystemairApiClientNotFoundError(SystemairApiClientCommunicationError):
+    """The device answered, but has no such page (HTTP 404), so retrying won't help."""
+
+
 class SystemairAuthError(SystemairApiClientError):
     """The IAM rejected the supplied password (HTTP 4xx from /auth/login)."""
 
@@ -913,6 +917,11 @@ class SystemairWebApiClient(SystemairClientBase):
         stripped = response_body.strip() if response_body else ""
         LOGGER.debug("Response (HTTP %s): %.500s", getattr(response, "status", "?"), stripped)
 
+        if getattr(response, "status", None) == HTTPStatus.NOT_FOUND:
+            # Older IAM firmware has no such endpoint; asking again gets the same page.
+            msg = f"{response.url} not found (HTTP 404)"
+            raise SystemairApiClientNotFoundError(msg)
+
         if not stripped:
             LOGGER.warning("Received empty response from device")
             if not retry:
@@ -1063,6 +1072,9 @@ class SystemairWebApiClient(SystemairClientBase):
                     continue
                 msg = f"Connection error after {max_retries} attempts - {exception}"
                 raise SystemairApiClientCommunicationError(msg) from exception
+
+            except SystemairApiClientNotFoundError:
+                raise
 
             except SystemairApiClientCommunicationError:
                 # Retry communication errors (MB DISCONNECTED, empty response, invalid JSON)

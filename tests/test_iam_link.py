@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from custom_components.systemair import _apply_linked_iam
-from custom_components.systemair.api import SystemairApiClientCommunicationError
+from custom_components.systemair.api import SystemairApiClientCommunicationError, SystemairApiClientNotFoundError
 from custom_components.systemair.config_flow import SystemairVSRConfigFlow
 from custom_components.systemair.const import (
     API_TYPE_MODBUS_SERIAL,
@@ -74,6 +74,23 @@ class ResolveIamTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_iam_without_mac(self) -> None:
         result, errors, _ = await self._resolve({CONF_IAM_ADDRESS: "10.0.0.42"}, menu={"other": 1})
+        self.assertEqual(result, {})
+        self.assertEqual(errors, {CONF_IAM_MAC: "iam_mac_not_shared"})
+
+    async def test_older_iam_asks_for_the_mac(self) -> None:
+        result, errors, _ = await self._resolve({CONF_IAM_ADDRESS: "10.0.0.42"}, error=SystemairApiClientNotFoundError("404"))
+        self.assertEqual(result, {})
+        self.assertEqual(errors, {CONF_IAM_MAC: "iam_mac_not_shared"})
+
+    async def test_older_iam_uses_the_typed_mac(self) -> None:
+        user_input = {CONF_IAM_ADDRESS: "10.0.0.42", CONF_IAM_MAC: "00-1A-2B-3C-4D-5E"}
+        result, errors, _ = await self._resolve(user_input, error=SystemairApiClientNotFoundError("404"))
+        self.assertEqual(result, {CONF_IAM_ADDRESS: "10.0.0.42", CONF_IAM_MAC: MAC})
+        self.assertEqual(errors, {})
+
+    async def test_unreachable_iam_is_an_error_even_with_a_typed_mac(self) -> None:
+        user_input = {CONF_IAM_ADDRESS: "10.0.0.42", CONF_IAM_MAC: MAC}
+        result, errors, _ = await self._resolve(user_input, error=SystemairApiClientCommunicationError("down"))
         self.assertEqual(result, {})
         self.assertEqual(errors, {CONF_IAM_ADDRESS: "iam_unreachable"})
 
