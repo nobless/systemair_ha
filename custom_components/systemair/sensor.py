@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from homeassistant.components.sensor import (
@@ -49,8 +49,6 @@ from .profiles.entities import resolve_profile_entity_register
 from .systemair_api.utils.constants import UserModes
 
 if TYPE_CHECKING:
-    from datetime import timedelta
-
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -167,6 +165,8 @@ HEAT_RECOVERY_MIN_DELTA_K = 5.0
 HEAT_RECOVERY_PLAUSIBLE_MARGIN = 10.0
 # Volumetric heat capacity of air (1.2 kg/m³ x 1005 J/(kg K)), J/(m³ K).
 AIR_VOLUMETRIC_HEAT_CAPACITY = 1206.0
+# How long the efficiency keeps its last good value when a poll can't give one.
+HEAT_RECOVERY_HOLD = timedelta(minutes=30)
 HEAT_RECOVERY_TEMPERATURE_REGISTERS = ("REG_SENSOR_OAT", "REG_SENSOR_SAT", "REG_SENSOR_PDM_EAT_VALUE")
 
 
@@ -1193,9 +1193,10 @@ class SystemairHeatRecoveryEfficiencySensor(SystemairEntity, SensorEntity):
         """Return whether the inputs give a meaningful efficiency right now."""
         return super().available and self.native_value is not None
 
-    @property
-    def native_value(self) -> float | None:
-        """Return the heat recovery efficiency in %."""
+    _last_valid: tuple[float, datetime] | None = None
+
+    def _current_efficiency(self) -> float | None:
+        """Return the efficiency from this poll's readings, or None when they can't give one."""
         if self.coordinator.data is None:
             return None
         return calculate_heat_recovery_efficiency(
@@ -1206,6 +1207,25 @@ class SystemairHeatRecoveryEfficiencySensor(SystemairEntity, SensorEntity):
         )
 
     @property
+    def native_value(self) -> float | None:
+        """
+        Return the heat recovery efficiency in %.
+
+        While the reheater cycles, or just after it stops, the supply sensor
+        still carries heater heat and a single poll gives an implausible ratio.
+        Keep the last good value through such short gaps instead of breaking the
+        history graph; after HEAT_RECOVERY_HOLD the sensor goes unavailable.
+        """
+        value = self._current_efficiency()
+        now = dt_util.utcnow()
+        if value is not None:
+            self._last_valid = (value, now)
+            return value
+        if self._last_valid is not None and now - self._last_valid[1] <= HEAT_RECOVERY_HOLD:
+            return self._last_valid[0]
+        return None
+
+    @property
     def extra_state_attributes(self) -> dict[str, float | None]:
         """Expose the reheater correction and heat exchanger output used for the value."""
         if self.coordinator.data is None:
@@ -1214,6 +1234,8 @@ class SystemairHeatRecoveryEfficiencySensor(SystemairEntity, SensorEntity):
         attributes: dict[str, float | None] = {
             "reheater_correction_k": None if heater_rise is None else round(heater_rise, 1),
         }
+        if type(self) is SystemairHeatRecoveryEfficiencySensor:
+            attributes["held_from_last_reading"] = self._current_efficiency() is None and self.native_value is not None
         if (register := self.coordinator.config_entry.runtime_data.profile.registry.get("REG_OUTPUT_Y2_ANALOG")) is not None:
             attributes["heat_exchanger_output"] = self.coordinator.get_modbus_data(register)
         return attributes

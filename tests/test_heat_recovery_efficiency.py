@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import unittest
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from custom_components.systemair.profiles.save import SAVE_PROFILE
 from custom_components.systemair.sensor import (
     HEAT_RECOVERY_EFFICIENCY_SENSOR,
+    HEAT_RECOVERY_HOLD,
     SystemairHeatRecoveryEfficiencySensor,
     calculate_heat_recovery_efficiency,
     heater_temperature_rise,
@@ -122,3 +125,38 @@ class HeatRecoveryEfficiencySensorTest(unittest.TestCase):
             REG_PWM_TRIAC_OUTPUT=0,
         )
         assert sensor.native_value == 85.0  # noqa: S101, PLR2004
+
+
+class HeatRecoveryEfficiencyHoldTest(unittest.TestCase):
+    """A poll that can't give an efficiency keeps the last good value for a while."""
+
+    def _sensor(self) -> SystemairHeatRecoveryEfficiencySensor:
+        return efficiency_sensor(
+            "VTR 250/B L 1000W",
+            REG_SENSOR_OAT=-5.0,
+            REG_SENSOR_SAT=17.95,
+            REG_SENSOR_PDM_EAT_VALUE=22.0,
+            REG_PWM_TRIAC_OUTPUT=0,
+            REG_OUTPUT_SAF=50,
+        )
+
+    def test_implausible_poll_keeps_last_value_then_expires(self) -> None:
+        """Leftover heater heat (SAT far above extract) holds 85 %, then goes unavailable after the hold."""
+        sensor = self._sensor()
+        start = datetime(2026, 12, 3, 20, 0, tzinfo=UTC)
+        with patch("custom_components.systemair.sensor.dt_util.utcnow", return_value=start):
+            assert sensor.native_value == 85.0  # noqa: S101, PLR2004
+        sensor.coordinator._values["REG_SENSOR_SAT"] = 26.0  # noqa: SLF001 -- (26 + 5) / 27 = 115 %
+        with patch("custom_components.systemair.sensor.dt_util.utcnow", return_value=start + timedelta(minutes=10)):
+            assert sensor.native_value == 85.0  # noqa: S101, PLR2004
+            assert sensor.extra_state_attributes["held_from_last_reading"] is True  # noqa: S101
+        with patch("custom_components.systemair.sensor.dt_util.utcnow", return_value=start + HEAT_RECOVERY_HOLD + timedelta(seconds=1)):
+            assert sensor.native_value is None  # noqa: S101
+
+    def test_fresh_value_replaces_held_one(self) -> None:
+        """A valid poll always wins over the held value."""
+        sensor = self._sensor()
+        assert sensor.native_value == 85.0  # noqa: S101, PLR2004
+        sensor.coordinator._values["REG_SENSOR_SAT"] = 15.25  # noqa: SLF001 -- 20.25 / 27 = 75 %
+        assert sensor.native_value == 75.0  # noqa: S101, PLR2004
+        assert sensor.extra_state_attributes["held_from_last_reading"] is False  # noqa: S101
