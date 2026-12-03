@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_HOST, CONF_IP_ADDRESS, CONF_PASSWORD, CONF_USERNAME
 
-from .const import CONF_DEVICE_ID
+from .const import CONF_DEVICE_ID, CONF_IAM_ADDRESS, CONF_IAM_MAC
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -21,6 +21,8 @@ TO_REDACT = {
     CONF_PASSWORD,
     CONF_USERNAME,
     CONF_DEVICE_ID,
+    CONF_IAM_ADDRESS,
+    CONF_IAM_MAC,
     "unique_id",
     "mac_address",
     "serial_number",

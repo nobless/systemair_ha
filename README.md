@@ -173,6 +173,12 @@ To change the IP address, port, Modbus device address, framing, serial port sett
 
 Web API entries also follow the IAM when its IP address changes: Home Assistant sees the IAM's MAC address on the network and updates the entry by itself. The MAC also links the Systemair device to the device your router integration (for example UniFi or FRITZ!Box) keeps for the same IAM.
 
+## Linking an IAM to a Modbus entry
+
+If your unit is connected over Modbus but also has an IAM (SAVECONNECT) module on the network, for example just for the mobile app, you can link it to the Modbus entry. Fill in **IAM address** (the IAM's IP address or host name) when you add or reconfigure a Modbus TCP or RS485 entry, and the integration reads the IAM's MAC address from it. If the IAM isn't reachable from Home Assistant, type its **IAM MAC address** instead. Both fields are optional.
+
+The MAC links the Systemair device to the device your router integration keeps for the same IAM, and the IAM address becomes the device's **Visit** link. When the IAM gets a new IP address, Home Assistant sees it on the network and updates the stored address by itself. Data still comes over Modbus; the IAM is never polled.
+
 ## Shared Modbus connections
 
 Modbus TCP and RS485 connections go through Home Assistant's built-in Modbus integration. If another integration talks to the same gateway or RS485 port (for example an energy meter on the same bus), both share one connection and their requests take turns instead of fighting over the bus. You can see every connection and who uses it under **Settings > Connectivity > Modbus**.

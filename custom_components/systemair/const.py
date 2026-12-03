@@ -37,6 +37,10 @@ CONF_SUPPLY_AIRFLOW_MAX = "supply_airflow_max"
 CONF_EXTRACT_AIRFLOW_MAX = "extract_airflow_max"
 CONF_DEVICE_ID = "device_id"
 CONF_DEVICE_NAME = "device_name"
+# Optional IAM on the network of a Modbus TCP/RS485 entry, used only to link
+# the device to the IAM's network device (MAC connection, configuration URL).
+CONF_IAM_ADDRESS = "iam_address"
+CONF_IAM_MAC = "iam_mac"
 
 DEFAULT_PORT = 502
 DEFAULT_SLAVE_ID = 1

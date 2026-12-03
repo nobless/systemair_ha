@@ -35,6 +35,8 @@ from .const import (
     CONF_ENABLE_ALARM_HISTORY,
     CONF_EXTRACT_AIRFLOW_MAX,
     CONF_FRAMING,
+    CONF_IAM_ADDRESS,
+    CONF_IAM_MAC,
     CONF_MODEL,
     CONF_PARITY,
     CONF_SERIAL_PORT,
@@ -168,6 +170,15 @@ def _tcp_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
         ),
+    }
+
+
+def _iam_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
+    """Return the optional fields that link a Modbus entry to an IAM on the network."""
+    text = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT))
+    return {
+        vol.Optional(CONF_IAM_ADDRESS, description={"suggested_value": defaults.get(CONF_IAM_ADDRESS)}): text,
+        vol.Optional(CONF_IAM_MAC, description={"suggested_value": defaults.get(CONF_IAM_MAC)}): text,
     }
 
 
@@ -413,6 +424,39 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             msg = "Configured HomeSolution device is not available for this account"
             raise SystemairApiClientCommunicationError(msg)
 
+    async def _async_resolve_iam(self, user_input: dict[str, Any], errors: dict[str, str]) -> dict[str, Any]:
+        """
+        Return the IAM fields to store for a Modbus entry.
+
+        With an IAM address, the MAC is read from the IAM's Web API. A MAC typed
+        in by hand is used as is, and must match the one the IAM reports.
+        """
+        address = (user_input.get(CONF_IAM_ADDRESS) or "").strip() or None
+        typed_mac = (user_input.get(CONF_IAM_MAC) or "").strip()
+        mac = device_mac(typed_mac) if typed_mac else None
+        if typed_mac and mac is None:
+            errors[CONF_IAM_MAC] = "invalid_mac"
+            return {}
+
+        if address is not None:
+            client = SystemairWebApiClient(address=address, session=async_get_clientsession(self.hass))
+            try:
+                menu = await client.async_get_endpoint("menu")
+            except SystemairApiClientError as err:
+                LOGGER.warning("Could not read the MAC address from the IAM at %s: %s", address, err)
+                errors[CONF_IAM_ADDRESS] = "iam_unreachable"
+                return {}
+            reported = device_mac(menu.get("mac") if isinstance(menu, dict) else None)
+            if reported is None:
+                errors[CONF_IAM_ADDRESS] = "iam_unreachable"
+                return {}
+            if mac is not None and mac != reported:
+                errors[CONF_IAM_MAC] = "iam_mac_mismatch"
+                return {}
+            mac = reported
+
+        return {CONF_IAM_ADDRESS: address, CONF_IAM_MAC: mac}
+
     async def async_step_user(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:
         """Handle the initial step - select API type."""
         if user_input is not None:
@@ -461,10 +505,16 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 LOGGER.exception("Unexpected exception: %s", e)
                 errors["base"] = "unknown"
             else:
+                iam = await self._async_resolve_iam(user_input, errors)
+            if not errors:
                 unique_id = f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}"
                 await self.async_set_unique_id(unique_id)
                 self._abort_if_unique_id_configured()
 
+                user_input.update({key: value for key, value in iam.items() if value is not None})
+                for key in (CONF_IAM_ADDRESS, CONF_IAM_MAC):
+                    if user_input.get(key) is None:
+                        user_input.pop(key, None)
                 user_input[CONF_API_TYPE] = API_TYPE_MODBUS_TCP
                 return self.async_create_entry(
                     title=user_input.get(CONF_MODEL, user_input[CONF_HOST]),
@@ -488,6 +538,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         )
                     ),
+                    **_iam_schema(user_input or {}),
                 }
             ),
             errors=errors,
@@ -509,10 +560,16 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 LOGGER.exception("Unexpected exception: %s", e)
                 errors["base"] = "unknown"
             else:
+                iam = await self._async_resolve_iam(user_input, errors)
+            if not errors:
                 unique_id = f"serial_{user_input[CONF_SERIAL_PORT]}"
                 await self.async_set_unique_id(unique_id)
                 self._abort_if_unique_id_configured()
 
+                user_input.update({key: value for key, value in iam.items() if value is not None})
+                for key in (CONF_IAM_ADDRESS, CONF_IAM_MAC):
+                    if user_input.get(key) is None:
+                        user_input.pop(key, None)
                 user_input[CONF_API_TYPE] = API_TYPE_MODBUS_SERIAL
 
                 serial_kwargs = _serial_client_kwargs_from_input(user_input)
@@ -543,6 +600,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         )
                     ),
+                    **_iam_schema(user_input or {}),
                 }
             ),
             errors=errors,
@@ -633,14 +691,25 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> config_entries.ConfigFlowResult:
         """
-        Handle a Web API unit seen on the network.
+        Handle an IAM seen on the network.
 
         The manifest only matches devices this integration registered with a MAC,
-        so this mostly keeps the IP address of an existing entry up to date.
+        so this mostly keeps the IP address of a Web API entry, or the IAM
+        address of a linked Modbus entry, up to date.
         """
         mac = device_mac(discovery_info.macaddress)
         if mac is None:
             return self.async_abort(reason="not_supported")
+
+        # A Modbus entry linked to this IAM: follow the IAM's new address.
+        for entry in self._async_current_entries(include_ignore=False):
+            if device_mac(entry.data.get(CONF_IAM_MAC)) != mac:
+                continue
+            if entry.data.get(CONF_IAM_ADDRESS) not in (None, discovery_info.ip):
+                self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_IAM_ADDRESS: discovery_info.ip})
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            return self.async_abort(reason="already_configured")
+
         await self.async_set_unique_id(mac)
         self._abort_if_unique_id_configured(updates={CONF_IP_ADDRESS: discovery_info.ip})
 
@@ -684,11 +753,15 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 LOGGER.exception("Unexpected exception: %s", e)
                 errors["base"] = "unknown"
             else:
-                return await self._async_finish_reconfigure(f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}", user_input)
+                iam = await self._async_resolve_iam(user_input, errors)
+            if not errors:
+                connection = {key: value for key, value in user_input.items() if key not in (CONF_IAM_ADDRESS, CONF_IAM_MAC)}
+                return await self._async_finish_reconfigure(f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}", {**connection, **iam})
 
+        defaults = {**entry.data, **(user_input or {})}
         return self.async_show_form(
             step_id="reconfigure_modbus_tcp",
-            data_schema=vol.Schema(_tcp_schema({**entry.data, **(user_input or {})})),
+            data_schema=vol.Schema({**_tcp_schema(defaults), **_iam_schema(defaults)}),
             errors=errors,
         )
 
@@ -715,15 +788,19 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 LOGGER.exception("Unexpected exception: %s", e)
                 errors["base"] = "unknown"
             else:
-                return await self._async_finish_reconfigure(f"serial_{data_updates[CONF_SERIAL_PORT]}", data_updates)
+                iam = await self._async_resolve_iam(user_input, errors)
+            if not errors:
+                return await self._async_finish_reconfigure(f"serial_{data_updates[CONF_SERIAL_PORT]}", {**data_updates, **iam})
 
         defaults = dict(entry.data)
         if user_input is not None:
             defaults.update(_serial_client_kwargs_from_input(user_input))
             defaults[CONF_SERIAL_PORT] = user_input[CONF_SERIAL_PORT]
+            defaults[CONF_IAM_ADDRESS] = user_input.get(CONF_IAM_ADDRESS)
+            defaults[CONF_IAM_MAC] = user_input.get(CONF_IAM_MAC)
         return self.async_show_form(
             step_id="reconfigure_modbus_serial",
-            data_schema=vol.Schema(_serial_schema(defaults)),
+            data_schema=vol.Schema({**_serial_schema(defaults), **_iam_schema(defaults)}),
             errors=errors,
         )
 

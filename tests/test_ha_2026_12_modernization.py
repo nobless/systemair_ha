@@ -31,6 +31,8 @@ from custom_components.systemair.const import (
     CONF_BYTESIZE,
     CONF_DEVICE_PROFILE,
     CONF_FRAMING,
+    CONF_IAM_ADDRESS,
+    CONF_IAM_MAC,
     CONF_PARITY,
     CONF_SERIAL_PORT,
     CONF_SLAVE_ID,
@@ -203,7 +205,9 @@ class ReconfigureTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(validated[CONF_HOST], "10.0.0.2")
         flow.async_set_unique_id.assert_awaited_once_with("10.0.0.2:502")
         flow._abort_if_unique_id_configured.assert_called_once()
-        flow.async_update_reload_and_abort.assert_called_once_with(entry, unique_id="10.0.0.2:502", data_updates=user_input)
+        flow.async_update_reload_and_abort.assert_called_once_with(
+            entry, unique_id="10.0.0.2:502", data_updates={**user_input, CONF_IAM_ADDRESS: None, CONF_IAM_MAC: None}
+        )
 
     async def test_tcp_same_host_skips_duplicate_check(self) -> None:
         entry = _entry(unique_id="10.0.0.1:502", data={CONF_API_TYPE: API_TYPE_MODBUS_TCP, CONF_DEVICE_PROFILE: DEVICE_PROFILE_SAVE})
@@ -254,6 +258,8 @@ class ReconfigureTest(unittest.IsolatedAsyncioTestCase):
                 CONF_PARITY: "E",
                 CONF_STOPBITS: 2,
                 CONF_SLAVE_ID: 3,
+                CONF_IAM_ADDRESS: None,
+                CONF_IAM_MAC: None,
             },
         )
 
@@ -276,7 +282,7 @@ class ReconfigureTest(unittest.IsolatedAsyncioTestCase):
         await flow.async_step_reconfigure_modbus_serial()
 
         schema = flow.async_show_form.call_args.kwargs["data_schema"].schema
-        defaults = {str(key): key.default() for key in schema}
+        defaults = {str(key): key.default() for key in schema if callable(key.default)}
         self.assertEqual(defaults[CONF_BAUDRATE], "9600")
         self.assertEqual(defaults[CONF_BYTESIZE], "7 bits")
         self.assertEqual(defaults[CONF_PARITY], "Odd")
@@ -316,6 +322,7 @@ class DhcpTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_known_unit_updates_ip(self) -> None:
         flow = SystemairVSRConfigFlow()
+        flow._async_current_entries = MagicMock(return_value=[])
         flow.async_set_unique_id = AsyncMock()
         flow._abort_if_unique_id_configured = MagicMock(side_effect=AbortFlow("already_configured"))
 
@@ -327,6 +334,7 @@ class DhcpTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_new_unit_prefills_ip(self) -> None:
         flow = SystemairVSRConfigFlow()
+        flow._async_current_entries = MagicMock(return_value=[])
         flow.context = {}
         flow.async_set_unique_id = AsyncMock()
         flow._abort_if_unique_id_configured = MagicMock()
