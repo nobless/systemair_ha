@@ -34,8 +34,12 @@ const ENTITY_KEYS = {
   total_power: ["sensor", "total_power"],
   heater_output: ["sensor", "heater_output_value"],
   heater_active: ["binary_sensor", "heater_active"],
+  filter_remaining: ["sensor", "filter_remaining_time"],
+  filter_alarm: ["sensor", "alarm_reg_alarm_filter_alarm"],
+  filter_warning: ["sensor", "alarm_reg_alarm_filter_warning_alarm"],
   eco_active: ["binary_sensor", "eco_function_active"],
   eco_offset: ["number", "eco_mode_temperature_offset"],
+  control_mode: ["select", "temperature_control_mode"],
   climate: ["climate", "saveconnect"],
 };
 
@@ -90,12 +94,16 @@ const SVG = `
   </g>
   <text id="setpoint" class="setpoint" x="360" y="59" text-anchor="middle"></text>
 
-  <!-- Direction arrows -->
-  <g stroke-width="4" stroke-linecap="round" marker-end="url(#arrowHead)">
-    <line x1="40" y1="68" x2="40" y2="86" stroke="var(--sa-cold)"/>
-    <line x1="115" y1="88" x2="115" y2="72" stroke="var(--sa-exhaust)"/>
-    <line x1="290" y1="68" x2="290" y2="86" stroke="var(--sa-warm)"/>
-    <line x1="360" y1="88" x2="360" y2="72" stroke="var(--sa-supply)"/>
+  <!-- Direction chevrons -->
+  <g fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 64 L40 71 L48 64" stroke="var(--sa-cold)" opacity="0.45"/>
+    <path d="M32 74 L40 81 L48 74" stroke="var(--sa-cold)"/>
+    <path d="M107 81 L115 74 L123 81" stroke="var(--sa-exhaust)" opacity="0.45"/>
+    <path d="M107 71 L115 64 L123 71" stroke="var(--sa-exhaust)"/>
+    <path d="M282 64 L290 71 L298 64" stroke="var(--sa-warm)" opacity="0.45"/>
+    <path d="M282 74 L290 81 L298 74" stroke="var(--sa-warm)"/>
+    <path d="M352 81 L360 74 L368 81" stroke="var(--sa-supply)" opacity="0.45"/>
+    <path d="M352 71 L360 64 L368 71" stroke="var(--sa-supply)"/>
   </g>
 
   <!-- Ducts, each drawn in the direction the air moves -->
@@ -105,6 +113,13 @@ const SVG = `
     <path d="M290 94 V250 H250" stroke="var(--sa-warm)"/>
     <path d="M250 330 H360 V94" stroke="var(--sa-warm)"/>
   </g>
+  <!-- Duct mouths -->
+  <g class="mouth">
+    <rect x="28" y="89" width="24" height="8" rx="4" fill="var(--sa-cold)"/>
+    <rect x="103" y="89" width="24" height="8" rx="4" fill="var(--sa-exhaust)"/>
+    <rect x="278" y="89" width="24" height="8" rx="4" fill="var(--sa-warm)"/>
+    <rect x="348" y="89" width="24" height="8" rx="4" fill="var(--sa-warm)"/>
+  </g>
   <g class="flow" fill="none" stroke-width="3" stroke-linecap="round">
     <path id="flow_outdoor" d="M40 94 V330 H150"/>
     <path id="flow_exhaust" d="M150 250 H115 V94"/>
@@ -113,11 +128,17 @@ const SVG = `
   </g>
 
   <!-- Filters -->
-  <g class="filter">
-    <rect x="18" y="140" width="44" height="22" rx="2"/>
-    <path d="M22 158 L29 144 L36 158 L43 144 L50 158 L57 144"/>
-    <rect x="268" y="110" width="44" height="22" rx="2"/>
-    <path d="M272 128 L279 114 L286 128 L293 114 L300 128 L307 114"/>
+  <g class="filter" id="filters" data-key="filter_remaining">
+    <g class="filter-unit">
+      <rect class="filter-body" x="16" y="134" width="48" height="34" rx="7"/>
+      <text class="filter-label" x="40" y="144" text-anchor="middle">FILTER</text>
+      <path class="pleats" d="M22 162 L26 149 L30 162 L34 149 L38 162 L42 149 L46 162 L50 149 L54 162 L58 149"/>
+    </g>
+    <g class="filter-unit">
+      <rect class="filter-body" x="266" y="104" width="48" height="34" rx="7"/>
+      <text class="filter-label" x="290" y="114" text-anchor="middle">FILTER</text>
+      <path class="pleats" d="M272 132 L276 119 L280 132 L284 119 L288 132 L292 119 L296 132 L300 119 L304 132 L308 119"/>
+    </g>
   </g>
 
   <!-- Extract humidity -->
@@ -137,11 +158,20 @@ const SVG = `
   </g>
   <text id="supply_airflow" class="value small" x="334" y="284" text-anchor="end">–</text>
 
-  <!-- Reheater -->
-  <g class="heater" data-key="heater_output">
-    <rect id="heater_box" x="336" y="146" width="48" height="56" rx="4"/>
-    <text id="heater_output" x="360" y="170" text-anchor="middle">–</text>
-    <text id="heater_active" x="360" y="190" text-anchor="middle">–</text>
+  <!-- Filter time left, bottom left -->
+  <g data-key="filter_remaining">
+    <text class="label" x="12" y="400" text-anchor="start">Filter</text>
+    <text id="filter_remaining" class="value small" x="12" y="416" text-anchor="start">–</text>
+  </g>
+
+  <!-- Reheater: a heating coil that glows with its output -->
+  <g class="heater" id="heater" data-key="heater_output">
+    <rect class="heater-body" x="333" y="138" width="54" height="72" rx="9"/>
+    <text class="heater-label" x="360" y="152" text-anchor="middle">HEATER</text>
+    <path class="coil" d="M341 166 q4.75 -9 9.5 0 t9.5 0 t9.5 0 t9.5 0"/>
+    <text id="heater_output" x="360" y="190" text-anchor="middle">–</text>
+    <rect class="heater-track" x="341" y="198" width="38" height="4" rx="2"/>
+    <rect id="heater_bar" class="heater-bar" x="341" y="198" width="0" height="4" rx="2"/>
   </g>
 
   <!-- Heat recovery and power -->
@@ -199,13 +229,26 @@ const STYLE = `
   .light { fill: var(--sa-light); }
   .label.light { opacity: 0.85; }
   .mode { font-size: 17px; font-weight: 500; }
-  .filter rect { fill: var(--sa-part); }
-  .filter path { fill: none; stroke: #6b7078; stroke-width: 1.5; }
+  .filter-body { fill: #2b3038; stroke: #4a515c; stroke-width: 1.5; }
+  .filter-label { font-size: 7px; letter-spacing: 1px; fill: #9aa3af; }
+  .pleats { fill: none; stroke: #c9ccd1; stroke-width: 1.6; stroke-linejoin: round; }
   .fan circle { fill: var(--sa-part); }
-  .fan text, .heater text { font-size: 13px; fill: #22252a; }
-  .heater rect { fill: var(--sa-part); }
-  .heater.on rect { fill: #f3c4b6; }
-  .heater.on text { fill: #b3261e; font-weight: 500; }
+  .fan text { font-size: 13px; fill: #22252a; }
+  .filter.warn .filter-body { stroke: #f2c94c; }
+  .filter.warn .pleats { stroke: #f2c94c; }
+  .filter.alarm .filter-body { stroke: #eb5757; }
+  .filter.alarm .pleats { stroke: #eb5757; }
+  #filter_remaining.warn { fill: #f2c94c; }
+  #filter_remaining.alarm { fill: #eb5757; }
+  .heater-body { fill: #2b3038; stroke: #4a515c; stroke-width: 1.5; }
+  .heater-label { font-size: 8px; letter-spacing: 1px; fill: #9aa3af; }
+  .coil { fill: none; stroke: #6b7280; stroke-width: 2.5; stroke-linecap: round; }
+  #heater_output { font-size: 13px; fill: #c4c9d0; }
+  .heater-track { fill: #3d434d; }
+  .heater-bar { fill: #ff7a45; }
+  .heater.on .heater-body { stroke: #ff7a45; }
+  .heater.on .coil { stroke: #ff8a50; filter: drop-shadow(0 0 3px #ff5a1f); }
+  .heater.on #heater_output { fill: #ffb38a; font-weight: 500; }
   .leaf { fill: var(--sa-supply); stroke: #2f6b25; stroke-width: 1.2; }
   #eco.off { opacity: 0.25; }
   #eco.hidden { display: none; }
@@ -322,6 +365,47 @@ class SystemairAirflowCard extends HTMLElement {
     else node.removeAttribute("data-entity");
   }
 
+  // Exhaust air ends up between outdoor and extract air. A reading outside that
+  // range (such as 0.0 °C from an EFT input with no sensor fitted) is ignored.
+  _plausibleExhaust(value) {
+    if (value === undefined) return false;
+    const outdoor = this._number("outdoor_temperature");
+    const extract = this._number("extract_temperature");
+    if (outdoor === undefined || extract === undefined) return true;
+    const margin = 1.5;
+    return value >= Math.min(outdoor, extract) - margin && value <= Math.max(outdoor, extract) + margin;
+  }
+
+  _filterDays() {
+    const state = this._state("filter_remaining");
+    if (!state) return undefined;
+    const value = parseFloat(state.state);
+    if (!Number.isFinite(value)) return undefined;
+    const perDay = { s: 86400, min: 1440, h: 24, d: 1, w: 1 / 7 };
+    const factor = perDay[state.attributes.unit_of_measurement];
+    return factor ? value / factor : undefined;
+  }
+
+  _updateFilter() {
+    const days = this._filterDays();
+    const active = (key) => {
+      const state = this._state(key);
+      return Boolean(state) && state.state !== "Inactive" && !["unknown", "unavailable"].includes(state.state);
+    };
+    const alarm = active("filter_alarm") || (days !== undefined && days <= 0);
+    const warn = !alarm && (active("filter_warning") || (days !== undefined && days <= 14));
+    let text = "–";
+    if (alarm) text = "Change";
+    else if (days !== undefined) text = `${this._formatNumber(Math.max(Math.round(days), 0), 0)} d`;
+    this._set("filter_remaining", text);
+    const label = this.shadowRoot.getElementById("filter_remaining");
+    label.classList.toggle("alarm", alarm);
+    label.classList.toggle("warn", warn);
+    const filters = this.shadowRoot.getElementById("filters");
+    filters.classList.toggle("alarm", alarm);
+    filters.classList.toggle("warn", warn);
+  }
+
   _setFlow(id, fanPercent) {
     const path = this.shadowRoot.getElementById(id);
     if (!path) return;
@@ -353,7 +437,7 @@ class SystemairAirflowCard extends HTMLElement {
 
     // Exhaust: a real sensor when one is configured, otherwise estimated from the
     // heat the rotor takes out of the extract air.
-    if (this._number("exhaust_temperature") !== undefined) {
+    if (this._plausibleExhaust(this._number("exhaust_temperature"))) {
       this._set("exhaust_temperature", this._format("exhaust_temperature", 1, " °C"));
     } else {
       const extract = this._number("extract_temperature");
@@ -366,9 +450,14 @@ class SystemairAirflowCard extends HTMLElement {
       this._set("exhaust_temperature", text, "recovered_power");
     }
 
+    // The user setpoint applies to the air the unit controls: supply, room or extract.
     const climate = this._state("climate");
     const target = climate ? parseFloat(climate.attributes.temperature) : NaN;
-    this._set("setpoint", Number.isFinite(target) ? `Set ${this._formatNumber(target, 0)} °C` : "", "climate");
+    const controlMode = this._state("control_mode")?.state;
+    const setpoint = this.shadowRoot.getElementById("setpoint");
+    setpoint.setAttribute("x", controlMode === "extract_air" || controlMode === "room_air" ? "290" : "360");
+    const prefix = controlMode === "room_air" ? "Room set" : "Set";
+    this._set("setpoint", Number.isFinite(target) ? `${prefix} ${this._formatNumber(target, 0)} °C` : "", "climate");
 
     const supplyFan = this._number("supply_fan");
     const extractFan = this._number("extract_fan");
@@ -398,9 +487,18 @@ class SystemairAirflowCard extends HTMLElement {
     const heaterOn = this._state("heater_active");
     const heaterPercent = this._number("heater_output");
     const isOn = heaterOn ? heaterOn.state === "on" : heaterPercent > 0;
-    this._set("heater_output", this._format("heater_output", 0, " %"));
-    this._set("heater_active", heaterOn || heaterPercent !== undefined ? (isOn ? "On" : "Off") : "–", "heater_active");
-    this.shadowRoot.querySelector(".heater").classList.toggle("on", Boolean(isOn));
+    let heaterText = "–";
+    if (heaterPercent !== undefined) heaterText = isOn || heaterPercent > 0 ? this._format("heater_output", 0, " %") : "Off";
+    else if (heaterOn) heaterText = isOn ? "On" : "Off";
+    this._set("heater_output", heaterText);
+    const heater = this.shadowRoot.getElementById("heater");
+    heater.classList.toggle("on", Boolean(isOn));
+    const share = Math.min(Math.max(heaterPercent || 0, 0), 100) / 100;
+    this.shadowRoot.getElementById("heater_bar").setAttribute("width", (38 * share).toFixed(1));
+    // Brighter coil at higher output.
+    heater.querySelector(".coil").style.opacity = isOn ? String(0.55 + 0.45 * share) : "";
+
+    this._updateFilter();
 
     const eco = this.shadowRoot.getElementById("eco");
     const ecoActive = this._state("eco_active");

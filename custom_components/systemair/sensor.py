@@ -235,6 +235,32 @@ def calculate_recovered_heat_power(
     return round(float(airflow_m3h) / 3600 * AIR_VOLUMETRIC_HEAT_CAPACITY * delta_k)
 
 
+# Exhaust air sits between outdoor and extract air, so a 0.0 °C EFT reading is only
+# possible when one of them is near or below freezing.
+EFT_NOT_FITTED_MARGIN_K = 1.0
+
+
+def eft_not_fitted(value: float, coordinator: SystemairDataUpdateCoordinator) -> bool:
+    """
+    Return whether an EFT reading of 0.0 °C means the accessory sensor is not fitted.
+
+    Units without the EFT sensor report exactly 0.0 °C. A real exhaust sensor reads
+    between the outdoor and extract temperatures, so 0.0 is only trusted when one
+    of those is within a degree of freezing or below it.
+    """
+    if value != 0:
+        return False
+    registry = coordinator.config_entry.runtime_data.profile.registry
+    readings = []
+    for key in ("REG_SENSOR_OAT", "REG_SENSOR_PDM_EAT_VALUE"):
+        register = registry.get(key)
+        reading = coordinator.get_modbus_data(register) if register is not None else None
+        if reading is None:
+            return True
+        readings.append(float(reading))
+    return min(readings) > EFT_NOT_FITTED_MARGIN_K
+
+
 def calculate_airflow(max_airflow_m3h: float | None, fan_output_percentage: float | None) -> int | None:
     """Estimate whole-unit airflow from the live fan output percentage."""
     if max_airflow_m3h is None or fan_output_percentage is None:
@@ -832,8 +858,9 @@ class SystemairSensor(SystemairEntity, SensorEntity):
         value = self.coordinator.get_modbus_data(self.entity_description.registry)
         if value is None:
             return None
-        if key == "co2_level" and value == 0:
-            # The unit reports 0 ppm when no CO2 sensor is fitted; real air never reads 0.
+        # The unit reports 0 ppm when no CO2 sensor is fitted (real air never reads 0),
+        # and 0.0 °C on the EFT input when that accessory sensor is missing.
+        if (key == "co2_level" and value == 0) or (key == "efficiency_temperature_sensor_eft" and eft_not_fitted(value, self.coordinator)):
             return None
 
         if self.device_class == SensorDeviceClass.TIMESTAMP:

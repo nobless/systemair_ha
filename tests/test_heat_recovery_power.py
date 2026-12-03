@@ -11,6 +11,7 @@ from custom_components.systemair.sensor import (
     HEAT_RECOVERY_POWER_SENSOR,
     SystemairHeatRecoveryPowerSensor,
     calculate_recovered_heat_power,
+    eft_not_fitted,
 )
 
 CARD = Path(__file__).parent.parent / "custom_components" / "systemair" / "frontend" / "systemair-airflow-card.js"
@@ -87,3 +88,22 @@ class AirflowCardTest(unittest.TestCase):
         text = CARD.read_text(encoding="utf-8")
         assert "customElements.define(CARD_TYPE" in text  # noqa: S101
         assert '"heat_recovery_power"' in text  # noqa: S101
+
+
+class EftNotFittedTest(unittest.TestCase):
+    """A 0.0 °C EFT reading means no sensor unless outdoor or extract air is near freezing."""
+
+    def test_zero_with_mild_weather_is_not_fitted(self) -> None:
+        """Exhaust air can't be 0 °C between 6.7 °C outdoor and 19.1 °C extract air."""
+        coordinator = FakeCoordinator("VTR 250/B L 1000W", {"REG_SENSOR_OAT": 6.7, "REG_SENSOR_PDM_EAT_VALUE": 19.1})
+        assert eft_not_fitted(0.0, coordinator)  # noqa: S101
+
+    def test_zero_in_frost_is_a_real_reading(self) -> None:
+        """At -10 °C outdoor a real exhaust sensor can read 0 °C."""
+        coordinator = FakeCoordinator("VTR 250/B L 1000W", {"REG_SENSOR_OAT": -10.0, "REG_SENSOR_PDM_EAT_VALUE": 21.0})
+        assert not eft_not_fitted(0.0, coordinator)  # noqa: S101
+
+    def test_non_zero_is_trusted(self) -> None:
+        """Any other value is a sensor reading."""
+        coordinator = FakeCoordinator("VTR 250/B L 1000W", {"REG_SENSOR_OAT": 6.7, "REG_SENSOR_PDM_EAT_VALUE": 19.1})
+        assert not eft_not_fitted(9.3, coordinator)  # noqa: S101
