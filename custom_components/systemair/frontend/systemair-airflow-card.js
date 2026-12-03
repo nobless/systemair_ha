@@ -34,6 +34,9 @@ const ENTITY_KEYS = {
   total_power: ["sensor", "total_power"],
   heater_output: ["sensor", "heater_output_value"],
   heater_active: ["binary_sensor", "heater_active"],
+  filter_remaining: ["sensor", "filter_remaining_time"],
+  filter_alarm: ["sensor", "alarm_reg_alarm_filter_alarm"],
+  filter_warning: ["sensor", "alarm_reg_alarm_filter_warning_alarm"],
   eco_active: ["binary_sensor", "eco_function_active"],
   eco_offset: ["number", "eco_mode_temperature_offset"],
   control_mode: ["select", "temperature_control_mode"],
@@ -114,7 +117,7 @@ const SVG = `
   </g>
 
   <!-- Filters -->
-  <g class="filter">
+  <g class="filter" id="filters" data-key="filter_remaining">
     <rect x="18" y="140" width="44" height="22" rx="2"/>
     <path d="M22 158 L29 144 L36 158 L43 144 L50 158 L57 144"/>
     <rect x="268" y="110" width="44" height="22" rx="2"/>
@@ -138,11 +141,20 @@ const SVG = `
   </g>
   <text id="supply_airflow" class="value small" x="334" y="284" text-anchor="end">–</text>
 
-  <!-- Reheater -->
-  <g class="heater" data-key="heater_output">
-    <rect id="heater_box" x="336" y="146" width="48" height="56" rx="4"/>
-    <text id="heater_output" x="360" y="170" text-anchor="middle">–</text>
-    <text id="heater_active" x="360" y="190" text-anchor="middle">–</text>
+  <!-- Filter time left, bottom left -->
+  <g data-key="filter_remaining">
+    <text class="label" x="12" y="400" text-anchor="start">Filter</text>
+    <text id="filter_remaining" class="value small" x="12" y="416" text-anchor="start">–</text>
+  </g>
+
+  <!-- Reheater: a heating coil that glows with its output -->
+  <g class="heater" id="heater" data-key="heater_output">
+    <rect class="heater-body" x="333" y="138" width="54" height="72" rx="9"/>
+    <text class="heater-label" x="360" y="152" text-anchor="middle">HEATER</text>
+    <path class="coil" d="M341 166 q4.75 -9 9.5 0 t9.5 0 t9.5 0 t9.5 0"/>
+    <text id="heater_output" x="360" y="190" text-anchor="middle">–</text>
+    <rect class="heater-track" x="341" y="198" width="38" height="4" rx="2"/>
+    <rect id="heater_bar" class="heater-bar" x="341" y="198" width="0" height="4" rx="2"/>
   </g>
 
   <!-- Heat recovery and power -->
@@ -203,10 +215,20 @@ const STYLE = `
   .filter rect { fill: var(--sa-part); }
   .filter path { fill: none; stroke: #6b7078; stroke-width: 1.5; }
   .fan circle { fill: var(--sa-part); }
-  .fan text, .heater text { font-size: 13px; fill: #22252a; }
-  .heater rect { fill: var(--sa-part); }
-  .heater.on rect { fill: #f3c4b6; }
-  .heater.on text { fill: #b3261e; font-weight: 500; }
+  .fan text { font-size: 13px; fill: #22252a; }
+  .filter.warn rect { fill: #f2c94c; }
+  .filter.alarm rect { fill: #eb5757; }
+  #filter_remaining.warn { fill: #f2c94c; }
+  #filter_remaining.alarm { fill: #eb5757; }
+  .heater-body { fill: #2b3038; stroke: #4a515c; stroke-width: 1.5; }
+  .heater-label { font-size: 8px; letter-spacing: 1px; fill: #9aa3af; }
+  .coil { fill: none; stroke: #6b7280; stroke-width: 2.5; stroke-linecap: round; }
+  #heater_output { font-size: 13px; fill: #c4c9d0; }
+  .heater-track { fill: #3d434d; }
+  .heater-bar { fill: #ff7a45; }
+  .heater.on .heater-body { stroke: #ff7a45; }
+  .heater.on .coil { stroke: #ff8a50; filter: drop-shadow(0 0 3px #ff5a1f); }
+  .heater.on #heater_output { fill: #ffb38a; font-weight: 500; }
   .leaf { fill: var(--sa-supply); stroke: #2f6b25; stroke-width: 1.2; }
   #eco.off { opacity: 0.25; }
   #eco.hidden { display: none; }
@@ -334,6 +356,36 @@ class SystemairAirflowCard extends HTMLElement {
     return value >= Math.min(outdoor, extract) - margin && value <= Math.max(outdoor, extract) + margin;
   }
 
+  _filterDays() {
+    const state = this._state("filter_remaining");
+    if (!state) return undefined;
+    const value = parseFloat(state.state);
+    if (!Number.isFinite(value)) return undefined;
+    const perDay = { s: 86400, min: 1440, h: 24, d: 1, w: 1 / 7 };
+    const factor = perDay[state.attributes.unit_of_measurement];
+    return factor ? value / factor : undefined;
+  }
+
+  _updateFilter() {
+    const days = this._filterDays();
+    const active = (key) => {
+      const state = this._state(key);
+      return Boolean(state) && state.state !== "Inactive" && !["unknown", "unavailable"].includes(state.state);
+    };
+    const alarm = active("filter_alarm") || (days !== undefined && days <= 0);
+    const warn = !alarm && (active("filter_warning") || (days !== undefined && days <= 14));
+    let text = "–";
+    if (alarm) text = "Change";
+    else if (days !== undefined) text = `${this._formatNumber(Math.max(Math.round(days), 0), 0)} d`;
+    this._set("filter_remaining", text);
+    const label = this.shadowRoot.getElementById("filter_remaining");
+    label.classList.toggle("alarm", alarm);
+    label.classList.toggle("warn", warn);
+    const filters = this.shadowRoot.getElementById("filters");
+    filters.classList.toggle("alarm", alarm);
+    filters.classList.toggle("warn", warn);
+  }
+
   _setFlow(id, fanPercent) {
     const path = this.shadowRoot.getElementById(id);
     if (!path) return;
@@ -415,9 +467,18 @@ class SystemairAirflowCard extends HTMLElement {
     const heaterOn = this._state("heater_active");
     const heaterPercent = this._number("heater_output");
     const isOn = heaterOn ? heaterOn.state === "on" : heaterPercent > 0;
-    this._set("heater_output", this._format("heater_output", 0, " %"));
-    this._set("heater_active", heaterOn || heaterPercent !== undefined ? (isOn ? "On" : "Off") : "–", "heater_active");
-    this.shadowRoot.querySelector(".heater").classList.toggle("on", Boolean(isOn));
+    let heaterText = "–";
+    if (heaterPercent !== undefined) heaterText = isOn || heaterPercent > 0 ? this._format("heater_output", 0, " %") : "Off";
+    else if (heaterOn) heaterText = isOn ? "On" : "Off";
+    this._set("heater_output", heaterText);
+    const heater = this.shadowRoot.getElementById("heater");
+    heater.classList.toggle("on", Boolean(isOn));
+    const share = Math.min(Math.max(heaterPercent || 0, 0), 100) / 100;
+    this.shadowRoot.getElementById("heater_bar").setAttribute("width", (38 * share).toFixed(1));
+    // Brighter coil at higher output.
+    heater.querySelector(".coil").style.opacity = isOn ? String(0.55 + 0.45 * share) : "";
+
+    this._updateFilter();
 
     const eco = this.shadowRoot.getElementById("eco");
     const ecoActive = this._state("eco_active");
