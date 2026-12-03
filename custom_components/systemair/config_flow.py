@@ -39,7 +39,6 @@ from .const import (
     CONF_IAM_MAC,
     CONF_MODEL,
     CONF_PARITY,
-    CONF_ROOM_TEMPERATURE_ENTITY,
     CONF_SERIAL_PORT,
     CONF_SLAVE_ID,
     CONF_STOPBITS,
@@ -1079,13 +1078,6 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
 
         schema_dict[vol.Optional(CONF_ENABLE_ALARM_DETAILS, default=default_alarm_details)] = selector.BooleanSelector()
         schema_dict[vol.Optional(CONF_ENABLE_ALARM_HISTORY, default=default_alarm_history)] = selector.BooleanSelector()
-
-        schema_dict[
-            vol.Optional(
-                CONF_ROOM_TEMPERATURE_ENTITY,
-                description={"suggested_value": self.config_entry.options.get(CONF_ROOM_TEMPERATURE_ENTITY)},
-            )
-        ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="temperature"))
 
         return self.async_show_form(
             step_id="init",
