@@ -14,7 +14,7 @@ from homeassistant.components.button import (
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import LOGGER
+from .const import LOGGER, SYSTEMAIR_TIMESTAMP_OFFSET
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
 from .modbus import ModbusParameter, parameter_map
 from .profiles import DEVICE_PROFILE_SAVE
@@ -43,11 +43,6 @@ ENTITY_DESCRIPTIONS: tuple[SystemairButtonEntityDescription, ...] = (
         registry=parameter_map["REG_FILTER_REPLACEMENT_TIME_L"],
     ),
 )
-
-# Constant from documentation for calculating timestamp
-# Days from 1970-01-01 = (Time seconds - Constant) / 86400
-# Time seconds = Unix timestamp + Constant
-TIMESTAMP_CONSTANT = 760516096
 
 
 async def async_setup_entry(
@@ -88,7 +83,7 @@ class SystemairButton(SystemairEntity, ButtonEntity):
         if self.entity_description.key == "reset_filter_timer":
             LOGGER.info("Resetting filter timer by writing current timestamp.")
             try:
-                device_timestamp = int(time.time()) + TIMESTAMP_CONSTANT
+                device_timestamp = int(time.time()) + SYSTEMAIR_TIMESTAMP_OFFSET
                 await self.coordinator.async_set_modbus_data_32bit(self.entity_description.registry, device_timestamp)
             except Exception as exc:
                 LOGGER.error("Failed to reset filter timer: %s", exc)

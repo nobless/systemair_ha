@@ -64,6 +64,7 @@ SAVE_PROFILE = DeviceProfile(
     supported_platforms=(
         Platform.BUTTON,
         Platform.CLIMATE,
+        Platform.FAN,
         Platform.SENSOR,
         Platform.BINARY_SENSOR,
         Platform.SWITCH,

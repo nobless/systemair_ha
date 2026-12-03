@@ -10,6 +10,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
+from homeassistant.const import EntityCategory
 
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
 from .modbus import ModbusParameter, parameter_map
@@ -63,6 +64,13 @@ ENTITY_DESCRIPTIONS = (
         translation_key="free_cooling_active",
         device_class=BinarySensorDeviceClass.RUNNING,
         registry=parameter_map["REG_FUNCTION_ACTIVE_FREE_COOLING"],
+    ),
+    SystemairBinarySensorEntityDescription(
+        key="free_cooling_reliable_temperatures",
+        translation_key="free_cooling_reliable_temperatures",
+        icon="mdi:thermometer-check",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        registry=parameter_map["REG_FREE_COOLING_RELIABLE_TEMPERATURES"],
     ),
     SystemairBinarySensorEntityDescription(
         key="defrosting_active",
@@ -134,30 +142,35 @@ ENTITY_DESCRIPTIONS = (
     SystemairBinarySensorEntityDescription(
         key="heating_circ_pump",
         translation_key="heating_circ_pump",
+        entity_registry_enabled_default=False,
         device_class=BinarySensorDeviceClass.RUNNING,
         registry=parameter_map["REG_OUTPUT_Y1_CIRC_PUMP"],
     ),
     SystemairBinarySensorEntityDescription(
         key="cooling_circ_pump",
         translation_key="cooling_circ_pump",
+        entity_registry_enabled_default=False,
         device_class=BinarySensorDeviceClass.RUNNING,
         registry=parameter_map["REG_OUTPUT_Y3_CIRC_PUMP"],
     ),
     SystemairBinarySensorEntityDescription(
         key="changeover_circ_pump",
         translation_key="changeover_circ_pump",
+        entity_registry_enabled_default=False,
         device_class=BinarySensorDeviceClass.RUNNING,
         registry=parameter_map["REG_OUTPUT_Y1_Y3_CIRC_PUMP"],
     ),
     SystemairBinarySensorEntityDescription(
         key="extra_controller_circ_pump",
         translation_key="extra_controller_circ_pump",
+        entity_registry_enabled_default=False,
         device_class=BinarySensorDeviceClass.RUNNING,
         registry=parameter_map["REG_OUTPUT_Y4_CIRC_PUMP"],
     ),
     SystemairBinarySensorEntityDescription(
         key="changeover_feedback",
         translation_key="changeover_feedback",
+        entity_registry_enabled_default=False,
         device_class=BinarySensorDeviceClass.RUNNING,
         registry=parameter_map["REG_SENSOR_DI_CHANGE_OVER_FEEDBACK"],
     ),

@@ -16,10 +16,11 @@ class ProfileSupportedPlatformsTest(unittest.TestCase):
     """Profiles expose only platforms they support."""
 
     def test_save_keeps_current_platforms(self) -> None:
-        """SAVE profile keeps the existing platform list."""
+        """SAVE profile forwards its platform list, including the fan."""
         assert SAVE_PROFILE.supported_platforms == (  # noqa: S101
             Platform.BUTTON,
             Platform.CLIMATE,
+            Platform.FAN,
             Platform.SENSOR,
             Platform.BINARY_SENSOR,
             Platform.SWITCH,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from homeassistant.components.sensor import (
@@ -32,6 +33,7 @@ from .const import (
     DEFAULT_ENABLE_ALARM_HISTORY,
     DEFAULT_FAN_POWER_EXPONENT,
     DEFAULT_FAN_POWER_FACTOR,
+    SYSTEMAIR_TIMESTAMP_OFFSET,
     UNIT_PARTS_PER_MILLION,
     resolve_model_specs,
 )
@@ -47,7 +49,7 @@ from .profiles.entities import resolve_profile_entity_register
 from .systemair_api.utils.constants import UserModes
 
 if TYPE_CHECKING:
-    from datetime import datetime, timedelta
+    from datetime import timedelta
 
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -127,6 +129,20 @@ DEFROSTING_STATE_MAP = {
     4: "Error",
 }
 SUMMER_WINTER_STATE_MAP = {0: "Summer", 1: "Winter", 2: "Identifying"}
+FREE_COOLING_STATE_MAP = {
+    0: "Disabled",
+    1: "Enabled",
+    2: "Daytime",
+    3: "Temperatures not reliable",
+}
+
+
+def systemair_timestamp_to_datetime(value: float) -> datetime | None:
+    """Convert a Systemair 32-bit timestamp to an aware UTC datetime."""
+    unix_seconds = int(value) - SYSTEMAIR_TIMESTAMP_OFFSET
+    if unix_seconds <= 0:
+        return None
+    return datetime.fromtimestamp(unix_seconds, tz=UTC)
 
 
 def calculate_airflow(max_airflow_m3h: float | None, fan_output_percentage: float | None) -> int | None:
@@ -377,6 +393,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="heating_circ_pump_counter",
         translation_key="heating_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -386,6 +403,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="cooling_circ_pump_counter",
         translation_key="cooling_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -395,6 +413,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="changeover_circ_pump_counter",
         translation_key="changeover_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -404,6 +423,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="extra_controller_circ_pump_counter",
         translation_key="extra_controller_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -417,6 +437,42 @@ ENTITY_DESCRIPTIONS = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
         registry=parameter_map["REG_FILTER_REMAINING_TIME_L"],
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SystemairSensorEntityDescription(
+        key="filter_last_replaced",
+        translation_key="filter_last_replaced",
+        icon="mdi:air-filter",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        registry=parameter_map["REG_FILTER_REPLACEMENT_TIME_L"],
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SystemairSensorEntityDescription(
+        key="user_mode_remaining_time",
+        translation_key="user_mode_remaining_time",
+        icon="mdi:timer-sand",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.MINUTES,
+        registry=parameter_map["REG_USERMODE_REMAINING_TIME_L"],
+    ),
+    SystemairSensorEntityDescription(
+        key="free_cooling_state",
+        translation_key="free_cooling_state",
+        icon="mdi:snowflake-thermometer",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(FREE_COOLING_STATE_MAP.values()),
+        registry=parameter_map["REG_FREE_COOLING_STATE"],
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SystemairSensorEntityDescription(
+        key="free_cooling_heater_block_counter",
+        translation_key="free_cooling_heater_block_counter",
+        icon="mdi:timer-lock-outline",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        registry=parameter_map["REG_FREE_COOLING_BLOCK_Y1_COUNTER"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     SystemairSensorEntityDescription(
@@ -563,6 +619,7 @@ class SystemairSensor(SystemairEntity, SensorEntity):
         "auto_mode_source": AUTO_MODE_SOURCE_MAP,
         "defrosting_state": DEFROSTING_STATE_MAP,
         "summer_winter_state": SUMMER_WINTER_STATE_MAP,
+        "free_cooling_state": FREE_COOLING_STATE_MAP,
     }
 
     def __init__(
@@ -585,7 +642,7 @@ class SystemairSensor(SystemairEntity, SensorEntity):
         return super().available
 
     @property
-    def native_value(self) -> str | None:
+    def native_value(self) -> str | datetime | None:
         """Return the native value of the sensor."""
         if self.coordinator.data is None:
             return None
@@ -598,6 +655,13 @@ class SystemairSensor(SystemairEntity, SensorEntity):
         if value is None:
             return None
 
+        if self.device_class == SensorDeviceClass.TIMESTAMP:
+            return systemair_timestamp_to_datetime(value)
+
+        return self._value_to_state(key, value)
+
+    def _value_to_state(self, key: str, value: float) -> str | None:
+        """Convert a register value to the sensor state."""
         int_value = int(value)
 
         if key == "auto_mode_source" and int_value == AUTO_MODE_CONFIGURATION_FAULT:

@@ -35,3 +35,4 @@ class SystemairData:
     serial_number: str | None = None
     mac_address: str | None = None
     configuration_url: str | None = None
+    detected_model: str | None = None

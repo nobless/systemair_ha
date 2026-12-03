@@ -76,6 +76,7 @@
         "step": {
             "init": {
                 "title": "Systemair Settings",
+                "description": "Model reported by the unit: {detected_model}",
                 "data": {
                     "model": "Ventilation Unit Model",
                     "supply_airflow_max": "Installed maximum supply airflow",
@@ -101,7 +102,6 @@
             "week_schedule_active": {
                 "name": "Week Schedule Active"
             },
-
             "heat_exchange_active": {
                 "name": "Heat Exchange active"
             },
@@ -164,6 +164,9 @@
             },
             "changeover_feedback": {
                 "name": "Changeover Feedback"
+            },
+            "free_cooling_reliable_temperatures": {
+                "name": "Free Cooling Temperatures Reliable"
             }
         },
         "climate": {
@@ -190,6 +193,24 @@
                 }
             }
         },
+        "fan": {
+            "ventilation": {
+                "name": "Ventilation",
+                "state_attributes": {
+                    "preset_mode": {
+                        "state": {
+                            "auto": "Auto",
+                            "manual": "Manual",
+                            "crowded": "Crowded",
+                            "refresh": "Refresh",
+                            "fireplace": "Fireplace",
+                            "away": "Away",
+                            "holiday": "Holiday"
+                        }
+                    }
+                }
+            }
+        },
         "number": {
             "time_delay_holiday": {
                 "name": "Holiday: Time delay"
@@ -211,6 +232,9 @@
             },
             "eco_mode_temperature_offset": {
                 "name": "Eco Mode Temperature Offset"
+            },
+            "free_cooling_outdoor_daytime_temp": {
+                "name": "Free Cooling: Outdoor Daytime Temperature"
             },
             "free_cooling_outdoor_low_limit": {
                 "name": "Free Cooling: Outdoor Low Limit"
@@ -295,6 +319,27 @@
             },
             "fan_level_eaf_max_rpm": {
                 "name": "Fan Level Maximum: Extract RPM"
+            },
+            "outdoor_comp_winter_start_temp": {
+                "name": "Outdoor Compensation Winter Start Temperature"
+            },
+            "outdoor_comp_winter_stop_temp": {
+                "name": "Outdoor Compensation Winter Stop Temperature"
+            },
+            "outdoor_comp_winter_max_decrease": {
+                "name": "Outdoor Compensation Winter Max Fan Decrease"
+            },
+            "outdoor_comp_summer_start_temp": {
+                "name": "Outdoor Compensation Summer Start Temperature"
+            },
+            "outdoor_comp_summer_stop_temp": {
+                "name": "Outdoor Compensation Summer Stop Temperature"
+            },
+            "outdoor_comp_summer_max_decrease": {
+                "name": "Outdoor Compensation Summer Max Fan Decrease"
+            },
+            "moisture_transfer_setpoint": {
+                "name": "Moisture Transfer Setpoint"
             }
         },
         "sensor": {
@@ -479,6 +524,18 @@
             },
             "alarm_reg_alarm_type_c": {
                 "name": "Alarm Type C Active"
+            },
+            "filter_last_replaced": {
+                "name": "Filter last replaced"
+            },
+            "user_mode_remaining_time": {
+                "name": "Mode remaining time"
+            },
+            "free_cooling_state": {
+                "name": "Free Cooling State"
+            },
+            "free_cooling_heater_block_counter": {
+                "name": "Free Cooling Heater Block Time"
             }
         },
         "switch": {

@@ -76,6 +76,7 @@
         "step": {
             "init": {
                 "title": "Настройки Systemair",
+                "description": "Модель, которую сообщает установка: {detected_model}",
                 "data": {
                     "model": "Модель устройства",
                     "supply_airflow_max": "Установленный максимум притока",
@@ -92,7 +93,6 @@
                     "web_api_max_registers": "Максимальное количество регистров, читаемых за один запрос Web API. Диапазон: 30-125.",
                     "enable_alarm_details": "Включить детализацию аварий (увеличивает нагрузку на Modbus и может вызвать проблемы на SAVECONNECT 2.0)",
                     "enable_alarm_history": "Включить историю аварий (увеличивает нагрузку на Modbus и может вызвать проблемы на SAVECONNECT 2.0)"
-
                 }
             }
         }
@@ -102,7 +102,6 @@
             "week_schedule_active": {
                 "name": "Активно недельное расписание"
             },
-
             "heat_exchange_active": {
                 "name": "Теплообмен активен"
             },
@@ -165,6 +164,9 @@
             },
             "changeover_feedback": {
                 "name": "Обратная связь переключения"
+            },
+            "free_cooling_reliable_temperatures": {
+                "name": "Достоверность температур свободного охлаждения"
             }
         },
         "climate": {
@@ -191,6 +193,24 @@
                 }
             }
         },
+        "fan": {
+            "ventilation": {
+                "name": "Вентиляция",
+                "state_attributes": {
+                    "preset_mode": {
+                        "state": {
+                            "auto": "Авто",
+                            "manual": "Ручной",
+                            "crowded": "Многолюдно",
+                            "refresh": "Проветривание",
+                            "fireplace": "Камин",
+                            "away": "Отсутствие",
+                            "holiday": "Отпуск"
+                        }
+                    }
+                }
+            }
+        },
         "number": {
             "time_delay_holiday": {
                 "name": "Отпуск: Период"
@@ -212,6 +232,9 @@
             },
             "eco_mode_temperature_offset": {
                 "name": "Смещение температуры в Эко-режиме"
+            },
+            "free_cooling_outdoor_daytime_temp": {
+                "name": "Свободное охлаждение: Дневная наружная температура"
             },
             "free_cooling_outdoor_low_limit": {
                 "name": "Свободное охлаждение: Нижний предел наружной температуры"
@@ -290,6 +313,27 @@
             },
             "fan_level_eaf_max_rpm": {
                 "name": "Уровень потока Максимум: Об/мин вытяжного вентилятора"
+            },
+            "outdoor_comp_winter_start_temp": {
+                "name": "Компенсация по наружной температуре: начало зимой"
+            },
+            "outdoor_comp_winter_stop_temp": {
+                "name": "Компенсация по наружной температуре: конец зимой"
+            },
+            "outdoor_comp_winter_max_decrease": {
+                "name": "Компенсация по наружной температуре: макс. снижение зимой"
+            },
+            "outdoor_comp_summer_start_temp": {
+                "name": "Компенсация по наружной температуре: начало летом"
+            },
+            "outdoor_comp_summer_stop_temp": {
+                "name": "Компенсация по наружной температуре: конец летом"
+            },
+            "outdoor_comp_summer_max_decrease": {
+                "name": "Компенсация по наружной температуре: макс. снижение летом"
+            },
+            "moisture_transfer_setpoint": {
+                "name": "Уставка переноса влаги"
             }
         },
         "sensor": {
@@ -468,6 +512,18 @@
             },
             "alarm_reg_alarm_type_c": {
                 "name": "Авария: Тип C"
+            },
+            "filter_last_replaced": {
+                "name": "Последняя замена фильтра"
+            },
+            "user_mode_remaining_time": {
+                "name": "Оставшееся время режима"
+            },
+            "free_cooling_state": {
+                "name": "Состояние свободного охлаждения"
+            },
+            "free_cooling_heater_block_counter": {
+                "name": "Время блокировки нагревателя после свободного охлаждения"
             }
         },
         "switch": {

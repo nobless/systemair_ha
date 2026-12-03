@@ -41,7 +41,8 @@ from .const import (
 from .coordinator import SystemairDataUpdateCoordinator
 from .data import SystemairConfigEntry, SystemairData
 from .homesolution import SystemairHomeSolutionClient
-from .profiles import get_device_profile
+from .model_identity import async_read_model_text, model_matches
+from .profiles import DEVICE_PROFILE_SAVE, get_device_profile
 from .systemair_api.utils.exceptions import SystemairError
 
 if TYPE_CHECKING:
@@ -54,6 +55,7 @@ if TYPE_CHECKING:
 PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.CLIMATE,
+    Platform.FAN,
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.SWITCH,
@@ -176,6 +178,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
         except Exception:
             await client.stop()
             raise
+        await _async_identify_save_model(entry)
 
     # Keep the title in sync with the model chosen in options. Done before the
     # update listener is registered so it doesn't trigger another reload.
@@ -187,6 +190,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
     await hass.config_entries.async_forward_entry_setups(entry, _profile_platforms(profile))
 
     return True
+
+
+async def _async_identify_save_model(entry: SystemairConfigEntry) -> None:
+    """Read the model name the unit reports and warn when it differs from the configured one."""
+    runtime_data = entry.runtime_data
+    if runtime_data.profile.profile_id != DEVICE_PROFILE_SAVE:
+        return
+    detected = await async_read_model_text(runtime_data.client)
+    runtime_data.detected_model = detected
+    if detected is None:
+        return
+    if model_matches(runtime_data.model, detected):
+        LOGGER.debug("Unit reports model %s", detected)
+        return
+    LOGGER.warning(
+        "The unit reports model %s, but %s is configured. Airflow and power estimates use the configured model; "
+        "change it in the integration options if it is wrong.",
+        detected,
+        runtime_data.model,
+    )
 
 
 async def async_options_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:

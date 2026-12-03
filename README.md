@@ -177,6 +177,10 @@ The primary entity for controlling the unit.
 *   **Preset Modes:** `Auto`, `Manual`, `Crowded`, `Refresh`, `Fireplace`, `Away`, `Holiday`.
 *   **Controls:** Target Temperature, Current Temperature, Current Humidity.
 
+#### Model identification
+
+Over Modbus TCP and Serial, SAVE units are asked for the model name they store in holding registers 8021–8030. When the unit reports one, it appears as the model ID on the device page and in the integration options, and a warning is logged if it doesn't match the model you selected. Airflow and power estimates keep using the selected model, because the reported name doesn't include variants such as L/R or heater size.
+
 #### Sensors
 
 *   **Temperatures:** Outside Air, Supply Air, Extract Air, Overheat Sensor.
@@ -187,7 +191,9 @@ The primary entity for controlling the unit.
 *   **Estimated Power:** Supply Fan, Extract Fan, and Total Power (W), calculated from the selected model's fan and heater specifications together with live fan and heater output values.
 *   **Estimated Energy:** Supply Fan, Extract Fan, and Total Energy (kWh), accumulated by integrating the corresponding estimated power values over time.
 *   **Diagnostics:** Indoor Air Quality, Active Demand Controller, Defrosting State.
-*   **Filter:** Filter Remaining Time (in seconds).
+*   **Filter:** Filter Remaining Time (in seconds) and the date the filter was last replaced.
+*   **Timed modes:** Time left in the active Away, Holiday, Fireplace, Refresh or Crowded mode.
+*   **Free Cooling:** Free cooling state (Disabled, Enabled, Daytime, Temperatures not reliable) and the heater block countdown after free cooling.
 *   **Alarms:** Individual sensors for each possible alarm (e.g., Frost Protection, Filter Alarm) showing its current state.
 
 > **⚠️ Estimated values:** Airflow, power, and energy sensors are calculated estimates; they are not direct readings from airflow instruments or electricity meters. Their accuracy depends on the selected model, available live output signals, model specifications, duct-system resistance, filter condition, and installation balancing. Configure measured maximum supply and extract airflow values when available to improve airflow estimates. Do not use these sensors for billing, safety-critical decisions, or professional system commissioning.
@@ -196,6 +202,7 @@ The primary entity for controlling the unit.
 
 *   **Heat Exchange Active:** `on` when the heat exchanger is running.
 *   **Heater Active:** `on` when the heating element is active.
+*   **Free Cooling Temperatures Reliable:** `on` when the unit trusts its temperature readings enough to run free cooling.
 
 #### Switches
 
@@ -203,9 +210,16 @@ The primary entity for controlling the unit.
 *   **Free Cooling:** A switch to enable or disable the free cooling function.
 *   **Allow Manual Fan Stop:** A configuration switch to permit the fans to be turned completely off.
 
+#### Fan
+
+*   **Ventilation:** On/off, speed as a percentage (Low 33 %, Normal 66 %, High 100 %), and the same user modes as the climate entity as presets. Turning it off needs **Allow Manual Fan Stop** enabled.
+
 #### Numbers
 
 *   **Time Delays:** Entities to configure the duration for timed preset modes like `Holiday`, `Away`, and `Fireplace`.
+*   **Circulation pumps** (disabled by default): start temperatures and stop delays for heating, cooling, changeover and extra controller pumps. Matching pump status and countdown sensors are also disabled by default. Enable them only if your unit has water coils; units with an electric heater (e.g. VTR 250/B) have no pumps.
+*   **Outdoor Air Compensation** (disabled by default): start and stop temperatures and the maximum fan speed decrease for winter and summer.
+*   **Moisture Transfer Setpoint** (disabled by default): target for the rotor's moisture transfer control.
 
 #### Selects
 

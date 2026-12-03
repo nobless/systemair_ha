@@ -1,0 +1,77 @@
+"""SAVE fan entity maps Low/Normal/High to percentages and user modes to presets."""
+
+# ruff: noqa: S101
+
+from __future__ import annotations
+
+import unittest
+
+from custom_components.systemair.const import PRESET_MODE_AWAY, PRESET_MODE_MANUAL
+from custom_components.systemair.fan import SystemairFan
+from tests.test_save_climate_fan_state import FakeCoordinator
+
+LOW, NORMAL, HIGH = 2, 3, 4
+MANUAL_MODE_REGISTER_VALUE = 1
+AWAY_COMMAND = 6
+AWAY_USER_MODE = 5
+PCT_LOW, PCT_NORMAL, PCT_HIGH = 33, 66, 100
+
+
+def fan_entity(**values: float | None) -> tuple[SystemairFan, FakeCoordinator]:
+    """Create a real SAVE fan entity with selected live inputs."""
+    coordinator = FakeCoordinator(
+        {
+            "REG_SPEED_INDICATION_APP": values.get("actual"),
+            "REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF": values.get("manual"),
+            "REG_USERMODE_MODE": values.get("user_mode"),
+            "REG_OUTPUT_SAF": values.get("saf_output"),
+            "REG_OUTPUT_EAF": values.get("eaf_output"),
+        }
+    )
+    return SystemairFan(coordinator), coordinator
+
+
+class SaveFanEntityTest(unittest.IsolatedAsyncioTestCase):
+    """Fan state and commands use the same registers as the climate entity."""
+
+    def test_percentage_follows_actual_level(self) -> None:
+        """Minimum and Maximum fold into Low and High."""
+        expected = {1: PCT_LOW, LOW: PCT_LOW, NORMAL: PCT_NORMAL, HIGH: PCT_HIGH, 5: PCT_HIGH}
+        for level, pct in expected.items():
+            with self.subTest(level=level):
+                entity, _ = fan_entity(actual=level, saf_output=50, eaf_output=50)
+                assert entity.is_on is True
+                assert entity.percentage == pct
+
+    def test_stopped_fans_report_off(self) -> None:
+        """Zero fan outputs mean off and 0 %."""
+        entity, _ = fan_entity(actual=0, saf_output=0, eaf_output=0)
+        assert entity.is_on is False
+        assert entity.percentage == 0
+
+    def test_preset_mode(self) -> None:
+        """User mode register maps to the climate preset names."""
+        assert fan_entity(user_mode=MANUAL_MODE_REGISTER_VALUE)[0].preset_mode == PRESET_MODE_MANUAL
+        assert fan_entity(user_mode=AWAY_USER_MODE)[0].preset_mode == PRESET_MODE_AWAY
+
+    async def test_set_percentage_writes_manual_level(self) -> None:
+        """Percentages map to Low/Normal/High and 0 % stops the fans."""
+        entity, coordinator = fan_entity(actual=NORMAL)
+        await entity.async_set_percentage(PCT_LOW)
+        await entity.async_set_percentage(PCT_HIGH)
+        await entity.async_set_percentage(0)
+        assert coordinator.writes == [
+            ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", LOW),
+            ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", HIGH),
+            ("REG_USERMODE_MANUAL_AIRFLOW_LEVEL_SAF", 0),
+        ]
+
+    async def test_turn_on_with_preset(self) -> None:
+        """Turning on with a preset sends the user mode change request."""
+        entity, coordinator = fan_entity()
+        await entity.async_turn_on(preset_mode=PRESET_MODE_AWAY)
+        assert coordinator.writes == [("REG_USERMODE_HMI_CHANGE_REQUEST", AWAY_COMMAND)]
+
+
+if __name__ == "__main__":
+    unittest.main()

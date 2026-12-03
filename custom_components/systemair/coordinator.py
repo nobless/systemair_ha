@@ -218,6 +218,9 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 value_to_write = register.min_value
             if register.max_value is not None and value_to_write > register.max_value:
                 value_to_write = register.max_value
+            if value_to_write < 0 and register.sig == IntegerType.INT and not self._is_homesolution:
+                # Modbus registers are 16-bit; signed values go out as two's complement.
+                value_to_write &= 0xFFFF
 
         try:
             await self.client.write_register(register.register, value_to_write)

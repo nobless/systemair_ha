@@ -97,6 +97,10 @@ class SystemairEntity(CoordinatorEntity[SystemairDataUpdateCoordinator]):
             },
         }
 
+        # Model name reported by the unit itself (SAVE over Modbus TCP/Serial)
+        if detected_model := getattr(coordinator.config_entry.runtime_data, "detected_model", None):
+            device_info_dict["model_id"] = detected_model
+
         # Add configuration URL for WebAPI devices
         if coordinator.config_entry.runtime_data.configuration_url:
             device_info_dict["configuration_url"] = coordinator.config_entry.runtime_data.configuration_url
