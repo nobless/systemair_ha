@@ -767,7 +767,21 @@ class SystemairSensor(SystemairEntity, SensorEntity):
             enabled = self.coordinator.config_entry.options.get(CONF_ENABLE_ALARM_HISTORY, DEFAULT_ENABLE_ALARM_HISTORY)
             has_history = not self._is_homesolution or self.coordinator.has_raw_register(alarm_log_registers[0]["id"])
             return enabled and has_history and super().available
+        if self._needs_alarm_details() and not self.coordinator.alarm_details_enabled:
+            # These registers are only polled with "alarm details" on; without
+            # it the sensor would sit at Unknown and look like a read failure.
+            return False
         return super().available
+
+    def _needs_alarm_details(self) -> bool:
+        """Return whether this sensor's register is only read by the alarm detail blocks."""
+        if self._is_homesolution:
+            return False
+        registry = self.entity_description.registry
+        if registry is None:
+            return False
+        profile = self.coordinator.config_entry.runtime_data.profile
+        return any(start <= registry.register < start + count for start, count in profile.alarm_detail_blocks)
 
     @property
     def native_value(self) -> str | datetime | None:
