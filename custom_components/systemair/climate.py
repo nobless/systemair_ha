@@ -126,7 +126,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
     )
 
     _attr_target_temperature_step = PRECISION_WHOLE
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_max_temp = MAX_TEMP
     _attr_min_temp = MIN_TEMP
 
@@ -258,7 +258,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
         return self.coordinator.get_modbus_data(parameter_map["REG_SENSOR_RHS_PDM"])
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the temperature the unit is controlling to (per REG_TC_CONTROL_MODE)."""
         control_mode = self.coordinator.get_modbus_data(parameter_map["REG_TC_CONTROL_MODE"])
         try:
@@ -271,7 +271,7 @@ class SystemairClimateEntity(SystemairEntity, ClimateEntity):
         return self.coordinator.get_modbus_data(parameter_map["REG_SENSOR_SAT"])
 
     @property
-    def target_temperature(self) -> float:
+    def native_target_temperature(self) -> float:
         """Return the temperature we try to reach."""
         return self.coordinator.get_modbus_data(parameter_map["REG_TC_SP"])
 
@@ -331,7 +331,7 @@ class SystemairD24810ClimateEntity(SystemairEntity, ClimateEntity):
     _attr_fan_modes: ClassVar[list[str]] = [FAN_OFF, FAN_LOW, FAN_MEDIUM, FAN_HIGH, PRESET_MODE_AUTO]
     _attr_hvac_modes: ClassVar[list[HVACMode]] = [HVACMode.OFF, HVACMode.FAN_ONLY]
     _attr_supported_features = ClimateEntityFeature.FAN_MODE
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
 
     _FAN_VALUE_TO_MODE: ClassVar[dict[int, str]] = {
         0: FAN_OFF,
@@ -369,13 +369,13 @@ class SystemairD24810ClimateEntity(SystemairEntity, ClimateEntity):
             await self.async_set_fan_mode(FAN_LOW)
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return supply air temperature."""
         value = self._register_value("current_temperature")
         return None if value is None else float(value)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the current D24810 temperature set point."""
         value = self._register_value("target_temperature")
         return None if value is None else float(value)

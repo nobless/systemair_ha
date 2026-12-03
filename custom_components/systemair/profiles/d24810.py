@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.sensor import SensorStateClass
-from homeassistant.const import PERCENTAGE, REVOLUTIONS_PER_MINUTE, EntityCategory, Platform, UnitOfTime
+from homeassistant.const import REVOLUTIONS_PER_MINUTE, EntityCategory, Platform, UnitOfRatio, UnitOfTime
 
 from custom_components.systemair.const import API_TYPE_MODBUS_SERIAL, API_TYPE_MODBUS_TCP
 from custom_components.systemair.modbus import IntegerType, ModbusParameter, RegisterType
@@ -391,14 +391,14 @@ D24810_SENSOR_ENTITIES = (
         register_key="REG_FAN_SF_PWM",
         translation_key="meter_saf_reg_speed",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
     ),
     SensorProfileEntity(
         key="meter_ef_reg_speed",
         register_key="REG_FAN_EF_PWM",
         translation_key="meter_eaf_reg_speed",
         state_class=SensorStateClass.MEASUREMENT,
-        native_unit_of_measurement=PERCENTAGE,
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
     ),
     SensorProfileEntity(
         key="filter_days",

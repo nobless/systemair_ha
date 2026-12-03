@@ -1,8 +1,8 @@
 # Systemair Integration for Home Assistant
 
 [![HACS Default](https://img.shields.io/badge/HACS-Default-blue.svg?style=for-the-badge)](https://github.com/hacs/integration)
-[![GitHub Release](https://img.shields.io/github/v/release/AN3Orik/systemair?style=for-the-badge)](https://github.com/AN3Orik/systemair/releases)
-[![GitHub License](https://img.shields.io/github/license/AN3Orik/systemair?style=for-the-badge)](https://github.com/AN3Orik/systemair/blob/main/LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/nobless/systemair_ha?style=for-the-badge)](https://github.com/nobless/systemair_ha/releases)
+[![GitHub License](https://img.shields.io/github/license/nobless/systemair_ha?style=for-the-badge)](https://github.com/nobless/systemair_ha/blob/main/LICENSE)
 [![TIP](https://img.shields.io/badge/buy%20me%20a%20coffee-donate-yellow.svg?style=for-the-badge)](https://dalink.to/an3orik)
 
 This Home Assistant integration allows you to monitor and control **Systemair SAVE** and **Legacy Residential / D24810** ventilation units through supported device profiles. It supports communication via **Modbus TCP**, **Modbus Serial (RS485)**, **Web API**, and experimental **HomeSolution / SAVE CONNECT Cloud** access.
@@ -71,11 +71,15 @@ This integration was tested with SAVE VSR 300 and VSR 500 models. Legacy Residen
 
 ## Installation
 
-### HACS
+Requires Home Assistant 2026.12 or newer.
 
-1.  Open HACS and go to "Custom integrations". Enter the URL `https://github.com/AN3Orik/systemair`, choose type Integration and click Add.
-2.  Restart Home Assistant.
-3.  Go to settings and add new integration. You will find Systemair in the list of available integrations.
+<!-- ha-marketplace:exclude-start -->
+### Marketplace
+
+1.  Go to **Settings > Marketplace**, select **Add from link** in the upper-right corner, and enter `https://github.com/nobless/systemair_ha`.
+2.  Open the repository and select **Install**. The setup flow starts right away, without a restart.
+
+The Marketplace replaced HACS in Home Assistant 2026.11. If you installed this integration with HACS before, it carries over and keeps getting updates.
 
 ### Manual
 
@@ -85,6 +89,7 @@ This integration was tested with SAVE VSR 300 and VSR 500 models. Legacy Residen
 4.  Download all files from the `custom_components/systemair/` directory (folder) in this repository.
 5.  Place the files you downloaded in the new directory (folder) you created.
 6.  Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -161,6 +166,18 @@ After installation, configure these options via **Settings > Devices & Services 
 | Enable Alarm History | True/False | False | Enable fetching alarm history (increases Modbus load) |
 
 > **⚠️ Note:** Some units (e.g., VTR 300) may experience Modbus communication hangs with low update intervals. If you experience connectivity issues, or see repeated `MB DISCONNECTED` warnings with the Web API, increase the update interval (e.g. 60 s) or lower **Max Registers per Web API Request** (e.g. to 40). Short Web API outages (up to 3 failed polls) keep the last known values instead of making entities unavailable. Lowering the update interval below default is at your own risk.
+
+## Changing the connection
+
+To change the IP address, port, Modbus device address, framing, serial port settings or the Web API password, open **Settings > Devices & Services > Systemair**, select the three dots menu of the entry, and choose **Reconfigure**. The unit is tested with the new settings before they are saved. A Web API entry only accepts an address that belongs to the same IAM.
+
+Web API entries also follow the IAM when its IP address changes: Home Assistant sees the IAM's MAC address on the network and updates the entry by itself. The MAC also links the Systemair device to the device your router integration (for example UniFi or FRITZ!Box) keeps for the same IAM.
+
+## Troubleshooting
+
+- **Diagnostics:** select **Download diagnostics** in the entry's three dots menu and attach the file to your issue. Addresses, passwords, the MAC address and the serial number are removed from it.
+- **Repairs:** when a SAVE unit reports a different model than the one you configured, a repair under **Settings > System > Repairs** says so. Airflow, power and energy estimates use the configured model, so change it in the options if the unit is right.
+- **Unreachable unit:** when the unit or gateway can't be reached, the integration logs it once at info level and again when it's back, instead of an error on every poll.
 
 ## Entities Provided
 

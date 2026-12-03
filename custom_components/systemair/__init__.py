@@ -12,7 +12,8 @@ from homeassistant.const import (
     CONF_USERNAME,
     Platform,
 )
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.loader import async_get_loaded_integration
 
@@ -38,7 +39,9 @@ from .const import (
     DEFAULT_FRAMING,
     DEFAULT_UPDATE_INTERVAL,
     DEFAULT_WEB_API_MAX_REGISTERS,
+    DOMAIN,
     LOGGER,
+    device_mac,
 )
 from .coordinator import SystemairDataUpdateCoordinator
 from .data import SystemairConfigEntry, SystemairData
@@ -76,23 +79,43 @@ def _profile_supports_api_type(profile: DeviceProfile, api_type: str) -> bool:
     return api_type in profile.supported_api_types
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) -> bool:
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Migrate an older config entry."""
+    if entry.version > 1:
+        # A newer version of the integration created this entry.
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key="downgrade_not_supported")
+
+    if entry.minor_version < 2:  # noqa: PLR2004
+        # 1.2: Web API entries use the IAM's MAC in Home Assistant's format as
+        # unique ID, so DHCP discovery and the device connection can match it.
+        unique_id = entry.unique_id
+        if entry.data.get(CONF_API_TYPE) == API_TYPE_MODBUS_WEBAPI and (mac := device_mac(unique_id)) and mac != unique_id:
+            if hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, mac) is None:
+                unique_id = mac
+            else:
+                LOGGER.warning("Another Systemair entry already uses %s, keeping the unique ID of entry %s", mac, entry.entry_id)
+        hass.config_entries.async_update_entry(entry, unique_id=unique_id, minor_version=2)
+        LOGGER.debug("Migrated Systemair entry %s to version 1.2", entry.entry_id)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) -> None:
     """Set up this integration using UI."""
     api_type = entry.data.get(CONF_API_TYPE, API_TYPE_MODBUS_TCP)
     try:
         profile = get_device_profile(entry.data.get(CONF_DEVICE_PROFILE))
     except ValueError as err:
-        LOGGER.error("Unable to set up Systemair entry %s: %s", entry.entry_id, err)
-        return False
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="unknown_profile",
+            translation_placeholders={"profile": str(entry.data.get(CONF_DEVICE_PROFILE))},
+        ) from err
 
     if not _profile_supports_api_type(profile, api_type):
-        LOGGER.error(
-            "Systemair profile %s does not support connection mode %s for entry %s",
-            profile.profile_id,
-            api_type,
-            entry.entry_id,
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="profile_not_supported",
+            translation_placeholders={"profile": profile.profile_id, "api_type": api_type},
         )
-        return False
 
     if api_type == API_TYPE_MODBUS_WEBAPI:
         max_registers = entry.options.get(CONF_WEB_API_MAX_REGISTERS, DEFAULT_WEB_API_MAX_REGISTERS)
@@ -181,7 +204,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
         except Exception:
             await client.stop()
             raise
-        await _async_identify_save_model(entry)
+        await _async_identify_save_model(hass, entry)
 
     # Keep the title in sync with the model chosen in options. Done before the
     # update listener is registered so it doesn't trigger another reload.
@@ -192,26 +215,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
 
     await hass.config_entries.async_forward_entry_setups(entry, _profile_platforms(profile))
 
-    return True
 
-
-async def _async_identify_save_model(entry: SystemairConfigEntry) -> None:
+async def _async_identify_save_model(hass: HomeAssistant, entry: SystemairConfigEntry) -> None:
     """Read the model name the unit reports and warn when it differs from the configured one."""
     runtime_data = entry.runtime_data
     if runtime_data.profile.profile_id != DEVICE_PROFILE_SAVE:
         return
     detected = await async_read_model_text(runtime_data.client)
     runtime_data.detected_model = detected
+    issue_id = f"model_mismatch_{entry.entry_id}"
     if detected is None:
         return
     if model_matches(runtime_data.model, detected):
         LOGGER.debug("Unit reports model %s", detected)
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
     LOGGER.warning(
         "The unit reports model %s, but %s is configured. Airflow and power estimates use the configured model; "
         "change it in the integration options if it is wrong.",
         detected,
         runtime_data.model,
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        config_entry_id=entry.entry_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="model_mismatch",
+        translation_placeholders={"title": entry.title, "detected": detected, "configured": runtime_data.model},
     )
 
 
@@ -220,7 +253,7 @@ async def async_options_update_listener(hass: HomeAssistant, entry: ConfigEntry)
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Handle removal of an entry."""
     profile = getattr(entry.runtime_data, "profile", None)
     if profile is None:
@@ -230,15 +263,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             LOGGER.warning("Unable to resolve Systemair profile while unloading entry %s: %s", entry.entry_id, err)
 
     unload_platforms = _profile_platforms(profile) if profile is not None else PLATFORMS
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, unload_platforms)
+    await hass.config_entries.async_unload_platforms_or_raise(entry, unload_platforms)
 
-    if unload_ok:
-        api_type = entry.data.get(CONF_API_TYPE, API_TYPE_MODBUS_TCP)
-        if api_type in (API_TYPE_MODBUS_TCP, API_TYPE_MODBUS_SERIAL, API_TYPE_HOMESOLUTION):
-            client = entry.runtime_data.client
-            await client.stop()
-
-    return unload_ok
+    api_type = entry.data.get(CONF_API_TYPE, API_TYPE_MODBUS_TCP)
+    if api_type in (API_TYPE_MODBUS_TCP, API_TYPE_MODBUS_SERIAL, API_TYPE_HOMESOLUTION):
+        await entry.runtime_data.client.stop()
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

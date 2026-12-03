@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -64,6 +64,7 @@ from .const import (
     SERIAL_STOPBITS,
     default_enable_alarm_details,
     default_enable_alarm_history,
+    device_mac,
     resolve_model_specs,
 )
 from .profiles import (
@@ -74,6 +75,9 @@ from .profiles import (
     iter_device_profiles,
 )
 from .profiles.detection import ProfileDetectionError, async_detect_profile
+
+if TYPE_CHECKING:
+    from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 PROFILE_LABELS = {
     DEVICE_PROFILE_AUTO: "Auto",
@@ -144,6 +148,65 @@ def _profile_client_kwargs(profile_id: str) -> dict[str, Any]:
     }
 
 
+def _label_for(mapping: dict[str, Any], value: Any, default: str) -> str:
+    """Return the form label stored for a normalized serial setting."""
+    return next((label for label, mapped in mapping.items() if mapped == value), default)
+
+
+def _tcp_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
+    """Return the Modbus TCP connection fields."""
+    return {
+        vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, vol.UNDEFINED)): selector.TextSelector(),
+        vol.Required(CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)): vol.Coerce(int),
+        vol.Required(CONF_SLAVE_ID, default=defaults.get(CONF_SLAVE_ID, DEFAULT_SLAVE_ID)): vol.Coerce(int),
+        vol.Required(CONF_FRAMING, default=defaults.get(CONF_FRAMING, DEFAULT_FRAMING)): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    selector.SelectOptionDict(value=FRAMING_TCP, label="Modbus TCP"),
+                    selector.SelectOptionDict(value=FRAMING_RTU_OVER_TCP, label="Modbus RTU over TCP"),
+                ],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+    }
+
+
+def _serial_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
+    """Return the Modbus serial connection fields, with stored values shown as form labels."""
+    return {
+        vol.Required(CONF_SERIAL_PORT, default=defaults.get(CONF_SERIAL_PORT, DEFAULT_SERIAL_PORT)): selector.TextSelector(),
+        vol.Required(CONF_BAUDRATE, default=str(defaults.get(CONF_BAUDRATE, DEFAULT_BAUDRATE))): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[str(b) for b in SERIAL_BAUDRATES],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Required(
+            CONF_BYTESIZE, default=_label_for(SERIAL_BYTESIZES, defaults.get(CONF_BYTESIZE), DEFAULT_BYTESIZE)
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(SERIAL_BYTESIZES.keys()),
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Required(CONF_PARITY, default=_label_for(SERIAL_PARITIES, defaults.get(CONF_PARITY), DEFAULT_PARITY)): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(SERIAL_PARITIES.keys()),
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Required(
+            CONF_STOPBITS, default=_label_for(SERIAL_STOPBITS, defaults.get(CONF_STOPBITS), DEFAULT_STOPBITS)
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(SERIAL_STOPBITS.keys()),
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        ),
+        vol.Required(CONF_SLAVE_ID, default=defaults.get(CONF_SLAVE_ID, DEFAULT_SLAVE_ID)): vol.Coerce(int),
+    }
+
+
 def _serial_client_kwargs_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
     """Return normalized serial client options from config flow input."""
     bytesize = user_input[CONF_BYTESIZE]
@@ -172,10 +235,12 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Systemair VSR."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the config flow."""
         self._api_type: str | None = None
+        self._discovered_ip: str | None = None
         self._homesolution_creds: dict[str, Any] = {}
         self._homesolution_devices: list[dict[str, Any]] = []
         self._reauth_entry_data: dict[str, Any] = {}
@@ -407,18 +472,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="modbus_tcp",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_HOST): selector.TextSelector(),
-                    vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.Coerce(int),
-                    vol.Required(CONF_SLAVE_ID, default=DEFAULT_SLAVE_ID): vol.Coerce(int),
-                    vol.Required(CONF_FRAMING, default=DEFAULT_FRAMING): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[
-                                selector.SelectOptionDict(value=FRAMING_TCP, label="Modbus TCP"),
-                                selector.SelectOptionDict(value=FRAMING_RTU_OVER_TCP, label="Modbus RTU over TCP"),
-                            ],
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
+                    **_tcp_schema({}),
                     vol.Required(CONF_DEVICE_PROFILE, default=DEVICE_PROFILE_AUTO): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=_profile_selector_options(API_TYPE_MODBUS_TCP),
@@ -473,32 +527,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="modbus_serial",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_SERIAL_PORT, default=DEFAULT_SERIAL_PORT): selector.TextSelector(),
-                    vol.Required(CONF_BAUDRATE, default=str(DEFAULT_BAUDRATE)): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[str(b) for b in SERIAL_BAUDRATES],
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                    vol.Required(CONF_BYTESIZE, default=DEFAULT_BYTESIZE): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=list(SERIAL_BYTESIZES.keys()),
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                    vol.Required(CONF_PARITY, default=DEFAULT_PARITY): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=list(SERIAL_PARITIES.keys()),
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                    vol.Required(CONF_STOPBITS, default=DEFAULT_STOPBITS): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=list(SERIAL_STOPBITS.keys()),
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                    vol.Required(CONF_SLAVE_ID, default=DEFAULT_SLAVE_ID): vol.Coerce(int),
+                    **_serial_schema({}),
                     vol.Required(CONF_DEVICE_PROFILE, default=DEVICE_PROFILE_AUTO): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=_profile_selector_options(API_TYPE_MODBUS_SERIAL),
@@ -553,7 +582,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         LOGGER.exception(exception)
                         errors["base"] = "unknown"
                     else:
-                        await self.async_set_unique_id(device_info["mac_address"])
+                        await self.async_set_unique_id(device_mac(device_info["mac_address"]) or device_info["mac_address"])
                         self._abort_if_unique_id_configured()
 
                         user_input[CONF_API_TYPE] = API_TYPE_MODBUS_WEBAPI
@@ -572,8 +601,9 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             data=user_input,
                         )
 
+        default_ip = (user_input or {}).get(CONF_IP_ADDRESS, self._discovered_ip or "")
         schema_dict: dict[Any, Any] = {
-            vol.Required(CONF_IP_ADDRESS, default=(user_input or {}).get(CONF_IP_ADDRESS, "")): selector.TextSelector(
+            vol.Required(CONF_IP_ADDRESS, default=default_ip): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT)
             ),
         }
@@ -595,6 +625,152 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="modbus_webapi",
             data_schema=vol.Schema(schema_dict),
+            errors=errors,
+        )
+
+    async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> config_entries.ConfigFlowResult:
+        """
+        Handle a Web API unit seen on the network.
+
+        The manifest only matches devices this integration registered with a MAC,
+        so this mostly keeps the IP address of an existing entry up to date.
+        """
+        mac = device_mac(discovery_info.macaddress)
+        if mac is None:
+            return self.async_abort(reason="not_supported")
+        await self.async_set_unique_id(mac)
+        self._abort_if_unique_id_configured(updates={CONF_IP_ADDRESS: discovery_info.ip})
+
+        self._discovered_ip = discovery_info.ip
+        self._api_type = API_TYPE_MODBUS_WEBAPI
+        self.context["title_placeholders"] = {"name": discovery_info.ip}
+        return await self.async_step_modbus_webapi()
+
+    async def async_step_reconfigure(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:  # noqa: ARG002
+        """Change the connection settings of an existing entry."""
+        api_type = self._get_reconfigure_entry().data.get(CONF_API_TYPE, API_TYPE_MODBUS_TCP)
+        if api_type == API_TYPE_MODBUS_SERIAL:
+            return await self.async_step_reconfigure_modbus_serial()
+        if api_type == API_TYPE_MODBUS_WEBAPI:
+            return await self.async_step_reconfigure_modbus_webapi()
+        if api_type == API_TYPE_HOMESOLUTION:
+            # Cloud entries only hold credentials, which reauthentication updates.
+            return self.async_abort(reason="reconfigure_not_supported")
+        return await self.async_step_reconfigure_modbus_tcp()
+
+    async def _async_finish_reconfigure(self, unique_id: str, data_updates: dict[str, Any]) -> config_entries.ConfigFlowResult:
+        """Store new connection settings, refusing ones another entry already uses."""
+        entry = self._get_reconfigure_entry()
+        if unique_id != entry.unique_id:
+            await self.async_set_unique_id(unique_id)
+            self._abort_if_unique_id_configured()
+        return self.async_update_reload_and_abort(entry, unique_id=unique_id, data_updates=data_updates)
+
+    async def async_step_reconfigure_modbus_tcp(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:
+        """Change host, port, device address or framing of a Modbus TCP entry."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            candidate = {**entry.data, **user_input}
+            try:
+                await self._validate_modbus_tcp_connection(candidate)
+            except ModbusConnectionError as e:
+                LOGGER.error("Failed to connect to VSR unit: %s", e)
+                errors["base"] = "cannot_connect"
+            except (TimeoutError, OSError) as e:
+                LOGGER.exception("Unexpected exception: %s", e)
+                errors["base"] = "unknown"
+            else:
+                return await self._async_finish_reconfigure(f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}", user_input)
+
+        return self.async_show_form(
+            step_id="reconfigure_modbus_tcp",
+            data_schema=vol.Schema(_tcp_schema({**entry.data, **(user_input or {})})),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_modbus_serial(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:
+        """Change the serial port settings of a Modbus RS485 entry."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            serial_kwargs = _serial_client_kwargs_from_input(user_input)
+            data_updates = {
+                CONF_SERIAL_PORT: serial_kwargs["port"],
+                CONF_BAUDRATE: serial_kwargs["baudrate"],
+                CONF_BYTESIZE: serial_kwargs["bytesize"],
+                CONF_PARITY: serial_kwargs["parity"],
+                CONF_STOPBITS: serial_kwargs["stopbits"],
+                CONF_SLAVE_ID: serial_kwargs["slave_id"],
+            }
+            try:
+                await self._validate_serial_connection({**entry.data, **user_input})
+            except ModbusConnectionError as e:
+                LOGGER.error("Failed to connect to VSR unit via Serial: %s", e)
+                errors["base"] = "cannot_connect"
+            except (TimeoutError, OSError) as e:
+                LOGGER.exception("Unexpected exception: %s", e)
+                errors["base"] = "unknown"
+            else:
+                return await self._async_finish_reconfigure(f"serial_{data_updates[CONF_SERIAL_PORT]}", data_updates)
+
+        defaults = dict(entry.data)
+        if user_input is not None:
+            defaults.update(_serial_client_kwargs_from_input(user_input))
+            defaults[CONF_SERIAL_PORT] = user_input[CONF_SERIAL_PORT]
+        return self.async_show_form(
+            step_id="reconfigure_modbus_serial",
+            data_schema=vol.Schema(_serial_schema(defaults)),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_modbus_webapi(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:
+        """Change the IP address or password of a Web API entry."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            ip_address = user_input[CONF_IP_ADDRESS].strip()
+            # An empty password field keeps the stored password.
+            password = user_input.get(CONF_PASSWORD) or entry.data.get(CONF_PASSWORD)
+            candidate = {**entry.data, CONF_IP_ADDRESS: ip_address, CONF_PASSWORD: password}
+            try:
+                status = await self._webapi_status(ip_address)
+                if status.get("configured", False) and not password:
+                    errors["base"] = "password_required"
+                else:
+                    device_info = await self._validate_webapi_connection(candidate)
+            except SystemairAuthRequiredError as exception:
+                LOGGER.error(exception)
+                errors["base"] = "password_not_set"
+            except SystemairAuthError as exception:
+                LOGGER.error(exception)
+                errors["base"] = "invalid_auth"
+            except SystemairApiClientCommunicationError as exception:
+                LOGGER.error(exception)
+                errors["base"] = "cannot_connect"
+            except SystemairApiClientError as exception:
+                LOGGER.exception(exception)
+                errors["base"] = "unknown"
+            if not errors:
+                await self.async_set_unique_id(device_mac(device_info["mac_address"]) or device_info["mac_address"])
+                self._abort_if_unique_id_mismatch(reason="wrong_device")
+                data_updates: dict[str, Any] = {CONF_IP_ADDRESS: ip_address}
+                if password:
+                    data_updates[CONF_PASSWORD] = password
+                return self.async_update_reload_and_abort(entry, data_updates=data_updates)
+
+        return self.async_show_form(
+            step_id="reconfigure_modbus_webapi",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_IP_ADDRESS, default=(user_input or {}).get(CONF_IP_ADDRESS, entry.data.get(CONF_IP_ADDRESS, ""))
+                    ): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT)),
+                    vol.Optional(CONF_PASSWORD): selector.TextSelector(
+                        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                    ),
+                }
+            ),
             errors=errors,
         )
 

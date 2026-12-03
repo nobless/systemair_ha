@@ -8,10 +8,11 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed, UpdateFailedUnreachable
 
 from .api import (
     ModbusConnectionError,
+    SystemairApiClientCommunicationError,
     SystemairApiClientError,
     SystemairAuthError,
     SystemairAuthExpiredError,
@@ -52,6 +53,18 @@ class InvalidBooleanValueError(HomeAssistantError):
     def __init__(self) -> None:
         """Initialize."""
         super().__init__("Value must be a boolean")
+
+
+def _update_failed(err: Exception) -> UpdateFailed:
+    """
+    Wrap a failed poll in the matching coordinator exception.
+
+    Connection problems mean the unit or gateway cannot be reached, which the
+    coordinator logs once at info level instead of as an error every outage.
+    """
+    if isinstance(err, (ModbusConnectionError, SystemairApiClientCommunicationError, TimeoutError, OSError)):
+        return UpdateFailedUnreachable(str(err))
+    return UpdateFailed(str(err))
 
 
 class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -350,7 +363,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             new_data = await read()
         except (ModbusConnectionError, SystemairApiClientError) as err:
             if self.data is None:
-                raise UpdateFailed(err) from err
+                raise _update_failed(err) from err
             LOGGER.debug("Modbus poll failed, retrying once in %.0fs: %s", MODBUS_POLL_RETRY_DELAY, err)
             await asyncio.sleep(MODBUS_POLL_RETRY_DELAY)
             try:
@@ -365,7 +378,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Count a failed poll and return cached data while within tolerance."""
         self._transient_failures += 1
         if self.data is None or self._transient_failures > TRANSIENT_FAILURE_THRESHOLD:
-            raise UpdateFailed(err) from err
+            raise _update_failed(err) from err
         LOGGER.debug(
             "Poll failed (%d/%d), keeping last known values: %s",
             self._transient_failures,
@@ -403,4 +416,4 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exception:
             raise ConfigEntryAuthFailed(str(exception)) from exception
         except (ModbusConnectionError, SystemairApiClientError) as exception:
-            raise UpdateFailed(exception) from exception
+            raise _update_failed(exception) from exception
