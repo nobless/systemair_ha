@@ -68,7 +68,7 @@ const FAN_LABELS = { off: "Off", low: "Low", medium: "Normal", high: "High" };
 const AIR_W_PER_M3H_K = 1206 / 3600;
 
 const SVG = `
-<svg viewBox="0 -16 400 446" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ventilation unit airflow diagram">
+<svg class="diagram" viewBox="0 -16 400 446" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ventilation unit airflow diagram">
   <defs>
     <linearGradient id="rotorFill" x1="0" x2="1" y1="0" y2="0">
       <stop offset="0" stop-color="var(--sa-cold)"/>
@@ -220,7 +220,7 @@ const STYLE = `
   ha-card { padding: 12px 12px 8px; }
   .title { font-size: 1.1em; font-weight: 500; color: var(--sa-text); margin: 0 4px 6px; }
   .warning { color: var(--error-color, #db4437); padding: 8px 4px; }
-  svg { display: block; width: 100%; height: auto; font-family: var(--ha-font-family-body, Roboto, sans-serif); }
+  svg.diagram { display: block; width: 100%; height: auto; font-family: var(--ha-font-family-body, Roboto, sans-serif); }
   text { fill: var(--sa-text); }
   .heading text { font-size: 15px; font-weight: 600; }
   .temp text { font-size: 15px; }
@@ -301,7 +301,7 @@ class SystemairAirflowCard extends HTMLElement {
     if (this._config.title) {
       this.shadowRoot.querySelector(".title").textContent = this._config.title;
     }
-    this.shadowRoot.querySelector("svg").addEventListener("click", (ev) => this._onClick(ev));
+    this.shadowRoot.querySelector("svg.diagram").addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.getElementById("settings").addEventListener("click", (ev) => {
       ev.stopPropagation();
       this._openSettings();
