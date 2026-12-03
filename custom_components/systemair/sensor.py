@@ -384,6 +384,8 @@ ENTITY_DESCRIPTIONS = (
         translation_key="efficiency_temperature_sensor_eft",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        # Only fitted on some units (an accessory on most), so off unless the user has one.
+        entity_registry_enabled_default=False,
         registry=parameter_map["REG_SENSOR_EFT"],
     ),
     SystemairSensorEntityDescription(
@@ -488,6 +490,7 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_display_precision=0,
         registry=parameter_map["REG_HEATER_CIRC_PUMP_COUNTER"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -498,6 +501,7 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_display_precision=0,
         registry=parameter_map["REG_COOLER_CIRC_PUMP_COUNTER"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -508,6 +512,7 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_display_precision=0,
         registry=parameter_map["REG_CHANGE_OVER_CIRC_PUMP_COUNTER"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -518,6 +523,7 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_display_precision=0,
         registry=parameter_map["REG_EXTRA_CONTROLLER_CIRC_PUMP_COUNTER"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -527,6 +533,8 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.DAYS,
+        suggested_display_precision=0,
         registry=parameter_map["REG_FILTER_REMAINING_TIME_L"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -543,6 +551,7 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.SECONDS,
         suggested_unit_of_measurement=UnitOfTime.MINUTES,
+        suggested_display_precision=0,
         registry=parameter_map["REG_USERMODE_REMAINING_TIME_L"],
     ),
     SystemairSensorEntityDescription(
@@ -559,6 +568,7 @@ ENTITY_DESCRIPTIONS = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_display_precision=0,
         registry=parameter_map["REG_FREE_COOLING_BLOCK_Y1_COUNTER"],
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -771,6 +781,9 @@ class SystemairSensor(SystemairEntity, SensorEntity):
 
         value = self.coordinator.get_modbus_data(self.entity_description.registry)
         if value is None:
+            return None
+        if key == "co2_level" and value == 0:
+            # The unit reports 0 ppm when no CO2 sensor is fitted; real air never reads 0.
             return None
 
         if self.device_class == SensorDeviceClass.TIMESTAMP:
