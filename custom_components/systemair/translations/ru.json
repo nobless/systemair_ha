@@ -92,7 +92,6 @@
                     "web_api_max_registers": "Максимальное количество регистров, читаемых за один запрос Web API. Диапазон: 30-125.",
                     "enable_alarm_details": "Включить детализацию аварий (увеличивает нагрузку на Modbus и может вызвать проблемы на SAVECONNECT 2.0)",
                     "enable_alarm_history": "Включить историю аварий (увеличивает нагрузку на Modbus и может вызвать проблемы на SAVECONNECT 2.0)"
-
                 }
             }
         }
@@ -102,7 +101,6 @@
             "week_schedule_active": {
                 "name": "Активно недельное расписание"
             },
-
             "heat_exchange_active": {
                 "name": "Теплообмен активен"
             },
@@ -165,6 +163,9 @@
             },
             "changeover_feedback": {
                 "name": "Обратная связь переключения"
+            },
+            "free_cooling_reliable_temperatures": {
+                "name": "Достоверность температур свободного охлаждения"
             }
         },
         "climate": {
@@ -471,6 +472,18 @@
             },
             "alarm_reg_alarm_type_c": {
                 "name": "Авария: Тип C"
+            },
+            "filter_last_replaced": {
+                "name": "Последняя замена фильтра"
+            },
+            "user_mode_remaining_time": {
+                "name": "Оставшееся время режима"
+            },
+            "free_cooling_state": {
+                "name": "Состояние свободного охлаждения"
+            },
+            "free_cooling_heater_block_counter": {
+                "name": "Время блокировки нагревателя после свободного охлаждения"
             }
         },
         "switch": {

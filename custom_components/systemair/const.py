@@ -187,3 +187,7 @@ PRESET_MODE_CDI1 = "cdi1"
 PRESET_MODE_CDI2 = "cdi2"
 PRESET_MODE_CDI3 = "cdi3"
 PRESET_MODE_PRESSURE_GUARD = "pressure_guard"
+
+# Systemair stores timestamps as seconds since 1970-01-01 plus this constant
+# (SAVE Modbus variable list, section 1.3 "Value calculations").
+SYSTEMAIR_TIMESTAMP_OFFSET = 760516096

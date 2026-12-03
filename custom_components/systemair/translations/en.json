@@ -101,7 +101,6 @@
             "week_schedule_active": {
                 "name": "Week Schedule Active"
             },
-
             "heat_exchange_active": {
                 "name": "Heat Exchange active"
             },
@@ -164,6 +163,9 @@
             },
             "changeover_feedback": {
                 "name": "Changeover Feedback"
+            },
+            "free_cooling_reliable_temperatures": {
+                "name": "Free Cooling Temperatures Reliable"
             }
         },
         "climate": {
@@ -482,6 +484,18 @@
             },
             "alarm_reg_alarm_type_c": {
                 "name": "Alarm Type C Active"
+            },
+            "filter_last_replaced": {
+                "name": "Filter last replaced"
+            },
+            "user_mode_remaining_time": {
+                "name": "Mode remaining time"
+            },
+            "free_cooling_state": {
+                "name": "Free Cooling State"
+            },
+            "free_cooling_heater_block_counter": {
+                "name": "Free Cooling Heater Block Time"
             }
         },
         "switch": {

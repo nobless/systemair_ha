@@ -10,6 +10,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
+from homeassistant.const import EntityCategory
 
 from .entity import SystemairEntity, homesolution_supported_descriptions, remove_unsupported_homesolution_entities
 from .modbus import ModbusParameter, parameter_map
@@ -63,6 +64,13 @@ ENTITY_DESCRIPTIONS = (
         translation_key="free_cooling_active",
         device_class=BinarySensorDeviceClass.RUNNING,
         registry=parameter_map["REG_FUNCTION_ACTIVE_FREE_COOLING"],
+    ),
+    SystemairBinarySensorEntityDescription(
+        key="free_cooling_reliable_temperatures",
+        translation_key="free_cooling_reliable_temperatures",
+        icon="mdi:thermometer-check",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        registry=parameter_map["REG_FREE_COOLING_RELIABLE_TEMPERATURES"],
     ),
     SystemairBinarySensorEntityDescription(
         key="defrosting_active",
