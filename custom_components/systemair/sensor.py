@@ -393,6 +393,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="heating_circ_pump_counter",
         translation_key="heating_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -402,6 +403,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="cooling_circ_pump_counter",
         translation_key="cooling_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -411,6 +413,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="changeover_circ_pump_counter",
         translation_key="changeover_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,
@@ -420,6 +423,7 @@ ENTITY_DESCRIPTIONS = (
     SystemairSensorEntityDescription(
         key="extra_controller_circ_pump_counter",
         translation_key="extra_controller_circ_pump_counter",
+        entity_registry_enabled_default=False,
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTime.SECONDS,

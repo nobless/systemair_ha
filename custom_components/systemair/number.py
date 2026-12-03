@@ -190,6 +190,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
     SystemairNumberEntityDescription(
         key="heating_circ_pump_start_temp",
         translation_key="heating_circ_pump_start_temp",
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.CONFIG,
         device_class=NumberDeviceClass.TEMPERATURE,
         native_step=0.1,
@@ -200,6 +201,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
     SystemairNumberEntityDescription(
         key="heating_circ_pump_stop_delay",
         translation_key="heating_circ_pump_stop_delay",
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.CONFIG,
         device_class=NumberDeviceClass.DURATION,
         native_step=1,
@@ -210,6 +212,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
     SystemairNumberEntityDescription(
         key="cooling_circ_pump_stop_delay",
         translation_key="cooling_circ_pump_stop_delay",
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.CONFIG,
         device_class=NumberDeviceClass.DURATION,
         native_step=1,
@@ -220,6 +223,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
     SystemairNumberEntityDescription(
         key="changeover_circ_pump_start_temp",
         translation_key="changeover_circ_pump_start_temp",
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.CONFIG,
         device_class=NumberDeviceClass.TEMPERATURE,
         native_step=0.1,
@@ -230,6 +234,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
     SystemairNumberEntityDescription(
         key="changeover_circ_pump_stop_delay",
         translation_key="changeover_circ_pump_stop_delay",
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.CONFIG,
         device_class=NumberDeviceClass.DURATION,
         native_step=1,
@@ -240,6 +245,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
     SystemairNumberEntityDescription(
         key="extra_controller_circ_pump_start_temp",
         translation_key="extra_controller_circ_pump_start_temp",
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.CONFIG,
         device_class=NumberDeviceClass.TEMPERATURE,
         native_step=0.1,
@@ -250,6 +256,7 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
     SystemairNumberEntityDescription(
         key="extra_controller_circ_pump_stop_delay",
         translation_key="extra_controller_circ_pump_stop_delay",
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.CONFIG,
         device_class=NumberDeviceClass.DURATION,
         native_step=1,

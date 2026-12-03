@@ -217,6 +217,7 @@ Over Modbus TCP and Serial, SAVE units are asked for the model name they store i
 #### Numbers
 
 *   **Time Delays:** Entities to configure the duration for timed preset modes like `Holiday`, `Away`, and `Fireplace`.
+*   **Circulation pumps** (disabled by default): start temperatures and stop delays for heating, cooling, changeover and extra controller pumps. Matching pump status and countdown sensors are also disabled by default. Enable them only if your unit has water coils; units with an electric heater (e.g. VTR 250/B) have no pumps.
 *   **Outdoor Air Compensation** (disabled by default): start and stop temperatures and the maximum fan speed decrease for winter and summer.
 *   **Moisture Transfer Setpoint** (disabled by default): target for the rotor's moisture transfer control.
 
