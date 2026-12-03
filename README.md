@@ -282,7 +282,7 @@ Options, all optional:
 | `device_id` | The Systemair device to show, when you have more than one. Defaults to the first one. |
 | `entities` | Overrides for single values, for example `exhaust_temperature: sensor.my_exhaust_sensor`. Keys: `outdoor_temperature`, `supply_temperature`, `extract_temperature`, `exhaust_temperature`, `extract_humidity`, `supply_fan`, `extract_fan`, `supply_airflow`, `extract_airflow`, `recovery_efficiency`, `rotor_output`, `recovered_power`, `total_power`, `heater_output`, `heater_active`, `eco_active`, `eco_offset`, `climate`. |
 
-The exhaust temperature comes from the optional EFT accessory sensor when it is fitted and its "Efficiency temperature sensor (EFT)" entity is enabled. Without it, the temperature is estimated from the extract temperature and the recovered heat, and shown with "≈". The temperature setpoint is shown at the supply air; in room or extract air control mode it is the room or extract target.
+The exhaust temperature comes from the optional EFT accessory sensor when it is fitted and its "Efficiency temperature sensor (EFT)" entity is enabled. Units without the sensor report 0.0 °C on that input, so the EFT entity shows unknown when it reads 0.0 °C while outdoor and extract air are both above 1 °C, and the card ignores any exhaust reading outside the outdoor-to-extract range. Without it, the temperature is estimated from the extract temperature and the recovered heat, and shown with "≈". The temperature setpoint is shown above the air the unit controls, as set by the Temperature Control Mode: supply air, or extract air ("Set") and room air ("Room set") above the extract column.
 
 ### Systemair Lovelace Cards
 

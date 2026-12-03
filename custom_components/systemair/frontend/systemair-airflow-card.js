@@ -36,6 +36,7 @@ const ENTITY_KEYS = {
   heater_active: ["binary_sensor", "heater_active"],
   eco_active: ["binary_sensor", "eco_function_active"],
   eco_offset: ["number", "eco_mode_temperature_offset"],
+  control_mode: ["select", "temperature_control_mode"],
   climate: ["climate", "saveconnect"],
 };
 
@@ -322,6 +323,17 @@ class SystemairAirflowCard extends HTMLElement {
     else node.removeAttribute("data-entity");
   }
 
+  // Exhaust air ends up between outdoor and extract air. A reading outside that
+  // range (such as 0.0 °C from an EFT input with no sensor fitted) is ignored.
+  _plausibleExhaust(value) {
+    if (value === undefined) return false;
+    const outdoor = this._number("outdoor_temperature");
+    const extract = this._number("extract_temperature");
+    if (outdoor === undefined || extract === undefined) return true;
+    const margin = 1.5;
+    return value >= Math.min(outdoor, extract) - margin && value <= Math.max(outdoor, extract) + margin;
+  }
+
   _setFlow(id, fanPercent) {
     const path = this.shadowRoot.getElementById(id);
     if (!path) return;
@@ -353,7 +365,7 @@ class SystemairAirflowCard extends HTMLElement {
 
     // Exhaust: a real sensor when one is configured, otherwise estimated from the
     // heat the rotor takes out of the extract air.
-    if (this._number("exhaust_temperature") !== undefined) {
+    if (this._plausibleExhaust(this._number("exhaust_temperature"))) {
       this._set("exhaust_temperature", this._format("exhaust_temperature", 1, " °C"));
     } else {
       const extract = this._number("extract_temperature");
@@ -366,9 +378,14 @@ class SystemairAirflowCard extends HTMLElement {
       this._set("exhaust_temperature", text, "recovered_power");
     }
 
+    // The user setpoint applies to the air the unit controls: supply, room or extract.
     const climate = this._state("climate");
     const target = climate ? parseFloat(climate.attributes.temperature) : NaN;
-    this._set("setpoint", Number.isFinite(target) ? `Set ${this._formatNumber(target, 0)} °C` : "", "climate");
+    const controlMode = this._state("control_mode")?.state;
+    const setpoint = this.shadowRoot.getElementById("setpoint");
+    setpoint.setAttribute("x", controlMode === "extract_air" || controlMode === "room_air" ? "290" : "360");
+    const prefix = controlMode === "room_air" ? "Room set" : "Set";
+    this._set("setpoint", Number.isFinite(target) ? `${prefix} ${this._formatNumber(target, 0)} °C` : "", "climate");
 
     const supplyFan = this._number("supply_fan");
     const extractFan = this._number("extract_fan");
