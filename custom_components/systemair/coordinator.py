@@ -258,6 +258,20 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             msg = f"Failed to write to 32-bit register starting at {register.register}: {exc}"
             raise HomeAssistantError(msg) from exc
 
+    async def async_set_modbus_registers(self, register: ModbusParameter, values: list[int]) -> None:
+        """Write raw values to consecutive holding registers starting at ``register``."""
+        try:
+            await self.client.write_registers(register.register, values)
+            self._apply_written_values({register.register + offset: value for offset, value in enumerate(values)})
+            await self.async_refresh_after_write()
+        except (SystemairAuthError, SystemairAuthExpiredError, SystemairAuthRequiredError) as exc:
+            self.config_entry.async_start_reauth(self.hass)
+            msg = f"Authentication failed while writing registers starting at {register.register}: {exc}"
+            raise HomeAssistantError(msg) from exc
+        except (ModbusConnectionError, SystemairApiClientError) as exc:
+            msg = f"Failed to write registers starting at {register.register}: {exc}"
+            raise HomeAssistantError(msg) from exc
+
     def async_set_updated_data_from_ws(self) -> None:
         """Update data from WebSocket callback."""
         if self.client.unit:

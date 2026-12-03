@@ -531,6 +531,14 @@ ENTITY_DESCRIPTIONS = (
         for param in alarm_parameters.values()
     ),
     SystemairSensorEntityDescription(
+        key="active_alarms",
+        translation_key="active_alarms",
+        icon="mdi:alert-circle-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        registry=parameter_map["REG_ALARM_AMOUNT_ACTIVE"],
+    ),
+    SystemairSensorEntityDescription(
         key="alarm_history",
         translation_key="alarm_history",
         icon="mdi:history",

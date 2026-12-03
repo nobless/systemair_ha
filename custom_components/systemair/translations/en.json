@@ -341,6 +341,9 @@
             },
             "moisture_transfer_setpoint": {
                 "name": "Moisture Transfer Setpoint"
+            },
+            "co2_setpoint": {
+                "name": "Demand Control: CO2 Setpoint"
             }
         },
         "sensor": {
@@ -537,6 +540,9 @@
             },
             "free_cooling_heater_block_counter": {
                 "name": "Free Cooling Heater Block Time"
+            },
+            "active_alarms": {
+                "name": "Active alarms"
             }
         },
         "switch": {
@@ -548,6 +554,15 @@
             },
             "manual_fan_stop_allowed": {
                 "name": "Allow manual fan stop"
+            },
+            "daylight_saving_time": {
+                "name": "Automatic daylight saving time"
+            },
+            "rh_demand_control": {
+                "name": "Demand Control: Humidity"
+            },
+            "co2_demand_control": {
+                "name": "Demand Control: CO2"
             }
         },
         "select": {
@@ -602,11 +617,186 @@
                     "high": "High",
                     "maximum": "Maximum"
                 }
+            },
+            "demand_control_min_fan_level": {
+                "name": "Demand Control: Minimum Fan Level",
+                "state": {
+                    "low": "Low",
+                    "normal": "Normal"
+                }
+            },
+            "demand_control_max_fan_level": {
+                "name": "Demand Control: Maximum Fan Level",
+                "state": {
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "crowded_supply_fan_level": {
+                "name": "Crowded: Supply Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "crowded_extract_fan_level": {
+                "name": "Crowded: Extract Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "refresh_supply_fan_level": {
+                "name": "Refresh: Supply Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "refresh_extract_fan_level": {
+                "name": "Refresh: Extract Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "fireplace_supply_fan_level": {
+                "name": "Fireplace: Supply Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "fireplace_extract_fan_level": {
+                "name": "Fireplace: Extract Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "away_supply_fan_level": {
+                "name": "Away: Supply Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "away_extract_fan_level": {
+                "name": "Away: Extract Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "holiday_supply_fan_level": {
+                "name": "Holiday: Supply Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "holiday_extract_fan_level": {
+                "name": "Holiday: Extract Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "cooker_hood_supply_fan_level": {
+                "name": "Cooker Hood: Supply Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "cooker_hood_extract_fan_level": {
+                "name": "Cooker Hood: Extract Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "vacuum_cleaner_supply_fan_level": {
+                "name": "Vacuum Cleaner: Supply Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
+            },
+            "vacuum_cleaner_extract_fan_level": {
+                "name": "Vacuum Cleaner: Extract Fan Level",
+                "state": {
+                    "off": "Off",
+                    "minimum": "Minimum",
+                    "low": "Low",
+                    "normal": "Normal",
+                    "high": "High",
+                    "maximum": "Maximum"
+                }
             }
         },
         "button": {
             "reset_filter_timer": {
                 "name": "Reset Filter Timer"
+            },
+            "sync_clock": {
+                "name": "Sync clock"
+            },
+            "clear_alarms": {
+                "name": "Clear alarms"
             }
         }
     }
