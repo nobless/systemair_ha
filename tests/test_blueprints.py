@@ -43,6 +43,8 @@ EXAMPLE_VALUES = {
     "price_sensor": "sensor.electricity_price",
     "eco_switch": "switch.eco_mode",
     "eco_offset": "number.eco_mode_temperature_offset",
+    "supply_select": "select.fireplace_supply_fan_level",
+    "extract_select": "select.fireplace_extract_fan_level",
 }
 
 
@@ -80,7 +82,7 @@ class BlueprintTest(unittest.IsolatedAsyncioTestCase):
         self._tmp.cleanup()
 
     def test_blueprints_exist(self) -> None:
-        self.assertEqual(len(BLUEPRINTS), 9)
+        self.assertEqual(len(BLUEPRINTS), 10)
 
     async def test_each_blueprint_is_valid(self) -> None:
         for path in BLUEPRINTS:
@@ -220,3 +222,14 @@ class BlueprintTemplateBehaviourTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self._render(nobody, people=["person.a", "person.b"]), "False")
         self.hass.states.async_set("person.b", "not_home")
         self.assertEqual(self._render(nobody, people=["person.a", "person.b"]), "True")
+
+
+class FireplaceLevelsTest(unittest.TestCase):
+    """The Fireplace boost only offers levels the unit accepts for that mode."""
+
+    def test_boost_levels_within_register_ranges(self) -> None:
+        raw = load_yaml(str(BLUEPRINT_DIR / "fireplace_levels_boost.yaml"))
+        supply_options = {o["value"] for o in raw["blueprint"]["input"]["boost_supply"]["selector"]["select"]["options"]}
+        extract_options = {o["value"] for o in raw["blueprint"]["input"]["boost_extract"]["selector"]["select"]["options"]}
+        self.assertEqual(supply_options, {"normal", "high", "maximum"})
+        self.assertEqual(extract_options, {"minimum", "low", "normal"})
