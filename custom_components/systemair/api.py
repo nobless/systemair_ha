@@ -1,23 +1,42 @@
-"""API Client for Systemair VSR ventilation units using Modbus TCP."""
+"""API clients for Systemair VSR ventilation units: Modbus TCP, RS485 and the IAM Web API."""
+
+from __future__ import annotations
 
 import asyncio
 import contextlib
 import socket
 from abc import ABC, abstractmethod
 from http import HTTPStatus
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import aiohttp
 import async_timeout
 import orjson
-from pymodbus import FramerType
-from pymodbus.client import AsyncModbusSerialClient, AsyncModbusTcpClient
-from pymodbus.exceptions import ConnectionException, ModbusIOException
+from homeassistant.components.modbus import async_get_temporary_unit, async_get_unit
+from homeassistant.exceptions import HomeAssistantError
+from modbus_connection import (
+    GatewayTargetError,
+    ModbusExceptionError,
+    ModbusProtocolError,
+    ModbusSerialParams,
+    ModbusTcpParams,
+    ModbusTimeoutError,
+    ServerDeviceBusyError,
+)
+from modbus_connection import ModbusConnectionError as LinkConnectionError
 
 from .const import FRAMING_RTU_OVER_TCP, FRAMING_TCP, LOGGER
-from .modbus import ModbusParameter
-from .profiles.base import ReadBlock
 from .profiles.save import SAVE_PROFILE
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+    from modbus_connection import ModbusUnit
+
+    from .modbus import ModbusParameter
+    from .profiles.base import ReadBlock
 
 __all__ = [
     "ModbusConnectFailedError",
@@ -38,8 +57,6 @@ __all__ = [
 # RESPONSE TMO, EMPTY, MB DISCONNECTED, OK.
 _FIRMWARE_TRANSIENT_ERRORS = frozenset({"WRITE TMO", "READ TMO", "RESPONSE TMO", "EMPTY"})
 
-MODBUS_DEVICE_BUSY_EXCEPTION = 6
-MODBUS_GATEWAY_TARGET_FAILED_TO_RESPOND = 11
 WEB_API_MAX_REGISTERS_PER_REQUEST = 70
 # Pause between /mread chunks; SAVECONNECT 2.0 gateways answer "MB DISCONNECTED"
 # or time out when large batches arrive back to back.
@@ -63,6 +80,10 @@ class ModbusConnectionError(Exception):
 
 class ModbusConnectFailedError(ModbusConnectionError):
     """The transport could not be opened at all (unit unreachable)."""
+
+
+class ModbusNoResponseError(ModbusConnectionError):
+    """The link is up but the unit did not answer (powered off, wrong address or line settings)."""
 
 
 class SystemairApiClientError(Exception):
@@ -189,214 +210,164 @@ def _extract_chunk_data(result: Any, chunk: list[int], partners: dict[int, int])
     return data
 
 
-class SystemairModbusClient(SystemairClientBase):
-    """Provides a client for interacting with a Systemair unit via Modbus TCP."""
+class _SystemairUnitClient(SystemairClientBase):
+    """
+    Talk to a Systemair unit over a Modbus unit handed out by Home Assistant.
+
+    The ``modbus`` integration owns the connection and shares it with any other
+    integration on the same gateway or RS485 bus, so requests to every device
+    on it are serialized behind one lock. With a config entry the unit is held
+    until the entry unloads; without one (config flow) it is held between
+    ``start()`` and ``stop()`` only.
+    """
+
+    _max_retries = 5
+    # A unit that doesn't answer at all usually won't on the next try either,
+    # and every timeout holds the shared bus for the whole timeout.
+    _max_timeouts = 2
+    _base_delay = 0.2
 
     def __init__(  # noqa: PLR0913
         self,
-        host: str,
-        port: int,
+        hass: HomeAssistant,
+        params: ModbusTcpParams | ModbusSerialParams,
         slave_id: int,
-        timeout: int = 5,
         *,
-        read_blocks: tuple[tuple[int, int], ...] | None = None,
-        alarm_detail_blocks: tuple[tuple[int, int], ...] | None = None,
-        alarm_history_blocks: tuple[tuple[int, int], ...] | None = None,
-        test_register: int | None = None,
-        framing: str = FRAMING_TCP,
+        entry: ConfigEntry | None,
+        timeout: float,
+        read_blocks: tuple[tuple[int, int], ...] | None,
+        alarm_detail_blocks: tuple[tuple[int, int], ...] | None,
+        alarm_history_blocks: tuple[tuple[int, int], ...] | None,
+        test_register: int | None,
     ) -> None:
-        """Initialize the Modbus client."""
-        self._host = host
-        self._port = port
-        self._timeout = timeout
-        # RTU over TCP: raw RTU frames (with CRC) over a TCP socket, as used by
-        # transparent RS485-to-Ethernet converters without a Modbus gateway mode.
-        self._framer = FramerType.RTU if framing == FRAMING_RTU_OVER_TCP else FramerType.SOCKET
+        """Initialize the client."""
+        self.hass = hass
+        self.params = params
         self.slave_id = slave_id
+        self._entry = entry
+        self._timeout = timeout
         self.read_blocks, self.alarm_detail_blocks, self.alarm_history_blocks, self.test_register = _resolve_profile_defaults(
             read_blocks=read_blocks,
             alarm_detail_blocks=alarm_detail_blocks,
             alarm_history_blocks=alarm_history_blocks,
             test_register=test_register,
         )
+        self._unit: ModbusUnit | None = None
+        self._temporary_hold: contextlib.AsyncExitStack | None = None
 
-        self._client: AsyncModbusTcpClient | None = None
-        self._lock = asyncio.Lock()
-        self._is_running = False
-        self._worker_task: asyncio.Task | None = None
-        self._request_queue: asyncio.Queue = asyncio.Queue()
+    @property
+    def endpoint(self) -> str:
+        """Return a readable description of the link, for logs."""
+        return str(self.params.endpoint)
 
     async def start(self) -> None:
-        """Start the client and the background worker."""
-        async with self._lock:
-            if self._is_running:
-                return
-            self._is_running = True
-            self._worker_task = asyncio.create_task(self._modbus_worker())
-            LOGGER.info("Systemair Modbus client worker started.")
+        """
+        Take a unit on the shared connection. This performs no I/O.
+
+        Raises ModbusConnectionError when the device is already in use by
+        another integration over different link settings.
+        """
+        if self._unit is not None:
+            return
+        try:
+            if self._entry is not None:
+                unit = async_get_unit(self.hass, self._entry, self.params, self.slave_id)
+            else:
+                stack = contextlib.AsyncExitStack()
+                unit = await stack.enter_async_context(async_get_temporary_unit(self.hass, self.params, self.slave_id))
+                self._temporary_hold = stack
+        except HomeAssistantError as err:
+            msg = f"The Modbus device at {self.endpoint} is already in use with different settings: {err}"
+            raise ModbusConnectionError(msg) from err
+        unit.require_timeout(self._timeout)
+        self._unit = unit
+        LOGGER.debug("Using Modbus unit %s on %s", self.slave_id, self.endpoint)
 
     async def stop(self) -> None:
-        """Stop the client and the background worker."""
-        async with self._lock:
-            if not self._is_running:
-                return
-            self._is_running = False
-            if self._worker_task:
-                self._worker_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await self._worker_task
-            await self._close_connection()
-            LOGGER.info("Systemair Modbus client worker stopped.")
+        """
+        Give up the unit.
+
+        A config entry's hold is released by Home Assistant when the entry
+        unloads; a config flow's hold is released here.
+        """
+        self._unit = None
+        if self._temporary_hold is not None:
+            stack, self._temporary_hold = self._temporary_hold, None
+            await stack.aclose()
 
     async def test_connection(self) -> bool:
-        """Start, test a single read, and stop the client to validate connection."""
+        """Read the profile's test register to validate the connection."""
+        started_here = self._unit is None
         try:
             await self.start()
-            await self._queue_request("read", address=self.test_register - 1, count=1)
-        except (TimeoutError, ModbusConnectionError) as e:
-            LOGGER.error("Failed to connect during test: %s", e)
+            await self.read_registers(self.test_register, 1)
+        except (TimeoutError, ModbusConnectionError) as err:
+            LOGGER.error("Failed to connect during test: %s", err)
             return False
         else:
             return True
         finally:
-            await self.stop()
+            if started_here:
+                await self.stop()
 
-    async def _ensure_connected(self) -> None:
-        """Ensure the client is connected, establishing connection if needed."""
-        if self._client and self._client.connected:
-            return
-
-        LOGGER.debug("Connecting to Modbus device at %s:%s (framer: %s)", self._host, self._port, self._framer)
-        self._client = AsyncModbusTcpClient(host=self._host, port=self._port, framer=self._framer, timeout=self._timeout)
-        if not await self._client.connect():
-            msg = f"Could not connect to VSR unit at {self._host}:{self._port}"
-            raise ModbusConnectFailedError(msg)
-        LOGGER.debug("Modbus connection successful.")
-
-    async def _close_connection(self) -> None:
-        """Close the Modbus connection."""
-        if self._client:
-            self._client.close()
-            self._client = None
-            LOGGER.debug("Modbus connection closed.")
-
-    def _raise_unknown_request_type(self, request_type: str) -> NoReturn:
-        """Raise ValueError for an unknown request type."""
-        msg = f"Unknown request type: {request_type}"
-        raise ValueError(msg)
-
-    def _raise_unrecoverable_modbus_error(self, result: Any) -> NoReturn:
-        """Raise ModbusConnectionError for unrecoverable errors."""
-        msg = f"Unrecoverable Modbus error: {result}"
-        raise ModbusConnectionError(msg)
-
-    async def _execute_request(self, request_type: str, address: int, **kwargs: Any) -> list[int] | bool:
-        """Execute a single Modbus request with robust retry and reconnect logic."""
-        max_retries = 5
-        base_delay = 0.2
-
-        for attempt in range(max_retries):
-            try:
-                await self._ensure_connected()
-
-                if request_type == "read":
-                    count = kwargs.get("count", 1)
-                    result = await self._client.read_holding_registers(address=address, count=count, device_id=self.slave_id)
-                elif request_type == "write":
-                    value = kwargs["value"]
-                    result = await self._client.write_register(address=address, value=value, device_id=self.slave_id)
-                elif request_type == "write_multiple":
-                    values = kwargs["values"]
-                    result = await self._client.write_registers(address=address, values=values, device_id=self.slave_id)
-                else:
-                    self._raise_unknown_request_type(request_type)
-
-                if not result.isError():
-                    return result.registers if request_type == "read" else True
-
-                if result.exception_code in [
-                    MODBUS_DEVICE_BUSY_EXCEPTION,
-                    MODBUS_GATEWAY_TARGET_FAILED_TO_RESPOND,
-                ]:
-                    delay = base_delay * (2**attempt)
-                    LOGGER.debug(
-                        "Device busy/unresponsive (code %s) on %s. Retrying in %.2fs...",
-                        result.exception_code,
-                        request_type,
-                        delay,
-                    )
-                    await asyncio.sleep(delay)
-                else:
-                    self._raise_unrecoverable_modbus_error(result)
-
-            except ModbusConnectFailedError:
-                # The unit is unreachable; retrying here only multiplies the
-                # connect timeout for every queued request.
-                await self._close_connection()
-                raise
-
-            except (TimeoutError, ConnectionException, ModbusIOException, ModbusConnectionError) as e:
-                LOGGER.warning("Connection error during %s: %s. Attempting to reconnect...", request_type, e)
-                await self._close_connection()
-                await asyncio.sleep(1)
-
-            except Exception as e:
-                LOGGER.error("Unexpected error during Modbus %s: %s", request_type, e, exc_info=True)
-                raise
-
-        msg = f"Failed to execute Modbus {request_type} after {max_retries} attempts."
-        raise ModbusConnectionError(msg)
-
-    async def _modbus_worker(self) -> None:
-        """Process requests from the queue."""
-        while self._is_running:
-            try:
-                request_type, address, future, kwargs = await self._request_queue.get()
-
-                try:
-                    if future.done():
-                        # The caller gave up (e.g. its task was cancelled) before we got to it.
-                        continue
-                    result = await self._execute_request(request_type, address, **kwargs)
-                    if not future.done():
-                        future.set_result(result)
-                except Exception as e:  # noqa: BLE001
-                    if not future.done():
-                        future.set_exception(e)
-                finally:
-                    self._request_queue.task_done()
-            except asyncio.CancelledError:
-                break
-        LOGGER.debug("Modbus worker shutting down.")
-
-    async def _queue_request(self, request_type: str, address: int, **kwargs: Any) -> Any:
-        """Add a request to the queue and wait for its completion."""
-        if not self._is_running:
+    async def _execute(self, description: str, request: Callable[[ModbusUnit], Awaitable[Any]]) -> Any:
+        """Run one request, retrying while the unit is busy or the link drops."""
+        if self._unit is None:
             msg = "Client is not running. Call start() first."
             raise ModbusConnectionError(msg)
 
-        future = asyncio.Future()
-        self._request_queue.put_nowait((request_type, address, future, kwargs))
-        return await future
+        timeouts = 0
+        for attempt in range(self._max_retries):
+            delay = self._base_delay * (2**attempt)
+            was_connected = self._unit.connected
+            try:
+                return await request(self._unit)
+            except ModbusTimeoutError as err:
+                timeouts += 1
+                if timeouts >= self._max_timeouts:
+                    msg = f"No response from unit {self.slave_id} at {self.endpoint} on {description}: {err}"
+                    raise ModbusNoResponseError(msg) from err
+                LOGGER.debug("Timeout during %s: %s. Retrying...", description, err)
+            except (ServerDeviceBusyError, GatewayTargetError) as err:
+                LOGGER.debug("Device busy/unresponsive (%s) on %s. Retrying in %.2fs...", err, description, delay)
+                await asyncio.sleep(delay)
+            except ModbusExceptionError as err:
+                msg = f"Unrecoverable Modbus error on {description}: {err}"
+                raise ModbusConnectionError(msg) from err
+            except (LinkConnectionError, ModbusProtocolError, TimeoutError, OSError) as err:
+                if not was_connected and isinstance(err, (LinkConnectionError, OSError)) and not isinstance(err, TimeoutError):
+                    # The link could not be opened at all; retrying here only
+                    # multiplies the connect timeout for every remaining block.
+                    msg = f"Could not connect to the Systemair unit at {self.endpoint}: {err}"
+                    raise ModbusConnectFailedError(msg) from err
+                LOGGER.warning("Connection error during %s: %s. Retrying...", description, err)
+                await asyncio.sleep(delay)
+
+        msg = f"Failed to execute Modbus {description} after {self._max_retries} attempts."
+        raise ModbusConnectionError(msg)
 
     async def read_registers(self, address_1based: int, count: int = 1) -> list[int]:
         """Read one-based holding registers."""
-        return await self._queue_request("read", address=address_1based - 1, count=count)
+        return await self._execute(
+            f"read of {count} at {address_1based}",
+            lambda unit: unit.read_holding_registers(address=address_1based - 1, count=count),
+        )
 
     async def write_register(self, address_1based: int, value: int) -> None:
-        """Queue a write request for a single holding register."""
-        await self._queue_request("write", address=address_1based - 1, value=value)
-
-    async def write_registers_32bit(self, address_1based: int, value: int) -> None:
-        """Queue a write request for a 32-bit value across two registers."""
-        low_word = value & 0xFFFF
-        high_word = (value >> 16) & 0xFFFF
-        values = [low_word, high_word]
-        await self._queue_request("write_multiple", address=address_1based - 1, values=values)
+        """Write a single one-based holding register."""
+        await self._execute(f"write at {address_1based}", lambda unit: unit.write_register(address=address_1based - 1, value=value))
 
     async def write_registers(self, address_1based: int, values: list[int]) -> None:
-        """Queue one write request for consecutive holding registers."""
-        await self._queue_request("write_multiple", address=address_1based - 1, values=list(values))
+        """Write consecutive one-based holding registers in one request."""
+        values = list(values)
+        await self._execute(
+            f"write of {len(values)} at {address_1based}",
+            lambda unit: unit.write_registers(address=address_1based - 1, values=values),
+        )
+
+    async def write_registers_32bit(self, address_1based: int, value: int) -> None:
+        """Write a 32-bit value across two registers, low word first."""
+        await self.write_registers(address_1based, [value & 0xFFFF, (value >> 16) & 0xFFFF])
 
     async def get_all_data(
         self,
@@ -404,36 +375,38 @@ class SystemairModbusClient(SystemairClientBase):
         enable_alarm_details: bool = True,
         enable_alarm_history: bool = False,
     ) -> dict[str, Any]:
-        """Queue read requests for all required data blocks and assemble the result."""
+        """Read all required data blocks and assemble the result."""
         read_blocks = list(self.read_blocks)
         if enable_alarm_details:
             read_blocks.extend(self.alarm_detail_blocks)
         if enable_alarm_history:
             read_blocks.extend(self.alarm_history_blocks)
 
-        results: list[list[int] | Exception] = []
+        all_registers: dict[str, int] = {}
+        has_successful_read = False
         for start, count in read_blocks:
             try:
-                results.append(await self._queue_request("read", address=start - 1, count=count))
+                registers = await self.read_registers(start, count)
             except ModbusConnectFailedError as err:
                 # Don't spend a connect timeout on every remaining block.
                 msg = f"Failed to read data from the device: {err}"
                 raise ModbusConnectionError(msg) from err
-            except Exception as err:  # noqa: BLE001 - other blocks may still be readable.
-                results.append(err)
-
-        all_registers = {}
-        has_successful_read = False
-        for i, result in enumerate(results):
-            start_addr_1based, _ = read_blocks[i]
-            if isinstance(result, Exception):
-                LOGGER.error(f"Failed to read block {start_addr_1based}: {result}")
+            except ModbusNoResponseError as err:
+                if not has_successful_read:
+                    # Nothing answered yet: the unit is off or misconfigured, so
+                    # don't hold the shared bus for a timeout per remaining block.
+                    msg = f"Failed to read data from the device: {err}"
+                    raise ModbusConnectionError(msg) from err
+                LOGGER.error("Failed to read block %s: %s", start, err)
+                continue
+            except ModbusConnectionError as err:
+                # Other blocks may still be readable.
+                LOGGER.error("Failed to read block %s: %s", start, err)
                 continue
 
             has_successful_read = True
-            for offset, reg_val in enumerate(result):
-                key = str(start_addr_1based - 1 + offset)
-                all_registers[key] = reg_val
+            for offset, reg_val in enumerate(registers):
+                all_registers[str(start - 1 + offset)] = reg_val
 
         if not has_successful_read:
             msg = "Failed to read any data blocks from the device."
@@ -442,11 +415,47 @@ class SystemairModbusClient(SystemairClientBase):
         return all_registers
 
 
-class SystemairSerialClient(SystemairClientBase):
-    """Provides a client for interacting with a Systemair unit via Modbus Serial (RS485)."""
+class SystemairModbusClient(_SystemairUnitClient):
+    """A Systemair unit reached over Modbus TCP, or RTU frames over TCP."""
+
+    def __init__(  # noqa: PLR0913
+        self,
+        hass: HomeAssistant,
+        host: str,
+        port: int,
+        slave_id: int,
+        timeout: float = 5,
+        *,
+        entry: ConfigEntry | None = None,
+        read_blocks: tuple[tuple[int, int], ...] | None = None,
+        alarm_detail_blocks: tuple[tuple[int, int], ...] | None = None,
+        alarm_history_blocks: tuple[tuple[int, int], ...] | None = None,
+        test_register: int | None = None,
+        framing: str = FRAMING_TCP,
+    ) -> None:
+        """Initialize the Modbus TCP client."""
+        # RTU over TCP: raw RTU frames (with CRC) over a TCP socket, as used by
+        # transparent RS485-to-Ethernet converters without a Modbus gateway mode.
+        framer = "rtu" if framing == FRAMING_RTU_OVER_TCP else None
+        super().__init__(
+            hass,
+            ModbusTcpParams(host=host, port=port, framer=framer),
+            slave_id,
+            entry=entry,
+            timeout=timeout,
+            read_blocks=read_blocks,
+            alarm_detail_blocks=alarm_detail_blocks,
+            alarm_history_blocks=alarm_history_blocks,
+            test_register=test_register,
+        )
+
+
+class SystemairSerialClient(_SystemairUnitClient):
+    """A Systemair unit reached over Modbus RTU on an RS485 port."""
 
     def __init__(  # noqa: PLR0913, PLR0917 -- serial settings intentionally support positional arguments for compatibility.
         self,
+        hass: HomeAssistant,
         port: str,
         baudrate: int = 9600,
         bytesize: int = 8,
@@ -454,271 +463,24 @@ class SystemairSerialClient(SystemairClientBase):
         stopbits: int = 1,
         slave_id: int = 1,
         *,
+        entry: ConfigEntry | None = None,
         read_blocks: tuple[tuple[int, int], ...] | None = None,
         alarm_detail_blocks: tuple[tuple[int, int], ...] | None = None,
         alarm_history_blocks: tuple[tuple[int, int], ...] | None = None,
         test_register: int | None = None,
     ) -> None:
-        """Initialize Modbus Serial client."""
-        self._port = port
-        self._baudrate = baudrate
-        self._bytesize = bytesize
-        self._parity = parity
-        self._stopbits = stopbits
-        self._slave_id = slave_id
-        self.read_blocks, self.alarm_detail_blocks, self.alarm_history_blocks, self.test_register = _resolve_profile_defaults(
+        """Initialize the Modbus serial client."""
+        super().__init__(
+            hass,
+            ModbusSerialParams(device=port, baudrate=baudrate, bytesize=bytesize, parity=parity, stopbits=stopbits),
+            slave_id,
+            entry=entry,
+            timeout=10,
             read_blocks=read_blocks,
             alarm_detail_blocks=alarm_detail_blocks,
             alarm_history_blocks=alarm_history_blocks,
             test_register=test_register,
         )
-        self._client: AsyncModbusSerialClient | None = None
-        self._lock = asyncio.Lock()
-        self._is_running = False
-        self._worker_task: asyncio.Task | None = None
-        self._request_queue: asyncio.Queue = asyncio.Queue()
-
-    async def start(self) -> None:
-        """Start the Modbus Serial client and worker task."""
-        if self._is_running:
-            LOGGER.debug("Serial client already running.")
-            return
-
-        self._is_running = True
-        LOGGER.debug(
-            "Initializing Modbus Serial client: port=%s, baudrate=%d, bytesize=%d, parity=%s, stopbits=%d, slave=%d",
-            self._port,
-            self._baudrate,
-            self._bytesize,
-            self._parity,
-            self._stopbits,
-            self._slave_id,
-        )
-
-        # Start worker task
-        self._worker_task = asyncio.create_task(self._modbus_worker())
-        LOGGER.info("Modbus Serial client started on %s", self._port)
-
-    async def stop(self) -> None:
-        """Stop the Modbus Serial client and close connection."""
-        if not self._is_running:
-            return
-
-        LOGGER.debug("Stopping Modbus Serial client...")
-        self._is_running = False
-
-        # Cancel worker task
-        if self._worker_task:
-            self._worker_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._worker_task
-            self._worker_task = None
-
-        await self._close_connection()
-        LOGGER.info("Modbus Serial client stopped.")
-
-    async def _ensure_connection(self) -> None:
-        """Ensure the Modbus Serial connection is established."""
-        if self._client and self._client.connected:
-            return
-
-        LOGGER.debug("Establishing Modbus Serial connection on %s...", self._port)
-        self._client = AsyncModbusSerialClient(
-            port=self._port,
-            baudrate=self._baudrate,
-            bytesize=self._bytesize,
-            parity=self._parity,
-            stopbits=self._stopbits,
-            timeout=10,
-        )
-
-        result = await self._client.connect()
-        if not result:
-            msg = f"Failed to connect to Modbus Serial device on {self._port}"
-            raise ModbusConnectFailedError(msg)
-
-        LOGGER.info("Modbus Serial connected on %s", self._port)
-
-    async def _close_connection(self) -> None:
-        """Close the Modbus Serial connection."""
-        if self._client:
-            LOGGER.debug("Closing Modbus Serial connection...")
-            self._client.close()
-            self._client = None
-
-    def _raise_unrecoverable_modbus_error(self, result: Any) -> NoReturn:
-        """Raise an error for unrecoverable Modbus exceptions."""
-        msg = f"Modbus error code {result.exception_code}"
-        raise ModbusConnectionError(msg)
-
-    def _raise_unknown_request_type(self, request_type: str) -> NoReturn:
-        """Raise an error for unknown request type."""
-        msg = f"Unknown request type: {request_type}"
-        raise ValueError(msg)
-
-    async def _execute_request(self, request_type: str, address: int, **kwargs: Any) -> Any:
-        """Execute a Modbus request with retry logic and exponential backoff."""
-        max_retries = 5
-        base_delay = 0.2
-
-        for attempt in range(max_retries):
-            delay = base_delay * (2**attempt)
-
-            try:
-                await self._ensure_connection()
-
-                if request_type == "read":
-                    count = kwargs.get("count", 1)
-                    result = await self._client.read_holding_registers(address=address, count=count, device_id=self._slave_id)
-                elif request_type == "write":
-                    value = kwargs["value"]
-                    result = await self._client.write_register(address=address, value=value, device_id=self._slave_id)
-                elif request_type == "write_multiple":
-                    values = kwargs["values"]
-                    result = await self._client.write_registers(address=address, values=values, device_id=self._slave_id)
-                else:
-                    self._raise_unknown_request_type(request_type)
-
-                if not result.isError():
-                    return result.registers if request_type == "read" else True
-
-                if result.exception_code in {MODBUS_DEVICE_BUSY_EXCEPTION, MODBUS_GATEWAY_TARGET_FAILED_TO_RESPOND}:
-                    delay = base_delay * (2**attempt)
-                    LOGGER.debug(
-                        "Device busy/unresponsive (code %s) on %s. Retrying in %.2fs...",
-                        result.exception_code,
-                        request_type,
-                        delay,
-                    )
-                    await asyncio.sleep(delay)
-                else:
-                    self._raise_unrecoverable_modbus_error(result)
-
-            except ModbusConnectFailedError:
-                # The unit is unreachable; retrying here only multiplies the
-                # connect timeout for every queued request.
-                await self._close_connection()
-                raise
-
-            except (TimeoutError, ConnectionException, ModbusIOException, ModbusConnectionError) as e:
-                LOGGER.warning("Connection error during %s: %s. Attempting to reconnect...", request_type, e)
-                await self._close_connection()
-                await asyncio.sleep(delay)
-
-            except Exception as e:
-                LOGGER.error("Unexpected error during Modbus %s: %s", request_type, e, exc_info=True)
-                raise
-
-        msg = f"Failed to execute Modbus {request_type} after {max_retries} attempts."
-        raise ModbusConnectionError(msg)
-
-    async def _modbus_worker(self) -> None:
-        """Process requests from the queue."""
-        while self._is_running:
-            try:
-                request_type, address, future, kwargs = await self._request_queue.get()
-
-                try:
-                    if future.done():
-                        # The caller gave up (e.g. its task was cancelled) before we got to it.
-                        continue
-                    result = await self._execute_request(request_type, address, **kwargs)
-                    if not future.done():
-                        future.set_result(result)
-                except Exception as e:  # noqa: BLE001
-                    if not future.done():
-                        future.set_exception(e)
-                finally:
-                    self._request_queue.task_done()
-            except asyncio.CancelledError:
-                break
-        LOGGER.debug("Modbus Serial worker shutting down.")
-
-    async def _queue_request(self, request_type: str, address: int, **kwargs: Any) -> Any:
-        """Add a request to the queue and wait for its completion."""
-        if not self._is_running:
-            msg = "Serial client is not running. Call start() first."
-            raise ModbusConnectionError(msg)
-
-        future = asyncio.Future()
-        self._request_queue.put_nowait((request_type, address, future, kwargs))
-        return await future
-
-    async def read_registers(self, address_1based: int, count: int = 1) -> list[int]:
-        """Read one-based holding registers."""
-        return await self._queue_request("read", address=address_1based - 1, count=count)
-
-    async def write_register(self, address_1based: int, value: int) -> None:
-        """Queue a write request for a single holding register."""
-        await self._queue_request("write", address_1based - 1, value=value)
-
-    async def write_registers_32bit(self, address_1based: int, value: int) -> None:
-        """Queue a write request for a 32-bit value across two registers."""
-        low_word = value & 0xFFFF
-        high_word = (value >> 16) & 0xFFFF
-        values = [low_word, high_word]
-        await self._queue_request("write_multiple", address_1based - 1, values=values)
-
-    async def write_registers(self, address_1based: int, values: list[int]) -> None:
-        """Queue one write request for consecutive holding registers."""
-        await self._queue_request("write_multiple", address_1based - 1, values=list(values))
-
-    async def test_connection(self) -> bool:
-        """Test connection to the Modbus Serial device."""
-        try:
-            await self._ensure_connection()
-            # Try to read a single register to verify communication
-            result = await self._client.read_holding_registers(address=self.test_register - 1, count=1, device_id=self._slave_id)
-            return not result.isError()
-        except (ModbusConnectionError, ConnectionException, ModbusIOException) as e:
-            LOGGER.error("Serial connection test failed: %s", e)
-            return False
-        except OSError as e:
-            LOGGER.error("Serial port error during connection test: %s", e)
-            return False
-
-    async def get_all_data(
-        self,
-        *,
-        enable_alarm_details: bool = True,
-        enable_alarm_history: bool = False,
-    ) -> dict[str, Any]:
-        """Queue read requests for all required data blocks and assemble the result."""
-        read_blocks = list(self.read_blocks)
-        if enable_alarm_details:
-            read_blocks.extend(self.alarm_detail_blocks)
-        if enable_alarm_history:
-            read_blocks.extend(self.alarm_history_blocks)
-
-        results: list[list[int] | Exception] = []
-        for start, count in read_blocks:
-            try:
-                results.append(await self._queue_request("read", address=start - 1, count=count))
-            except ModbusConnectFailedError as err:
-                # Don't spend a connect timeout on every remaining block.
-                msg = f"Failed to read data from the device: {err}"
-                raise ModbusConnectionError(msg) from err
-            except Exception as err:  # noqa: BLE001 - other blocks may still be readable.
-                results.append(err)
-
-        all_registers = {}
-        has_successful_read = False
-        for i, result in enumerate(results):
-            start_addr_1based, _ = read_blocks[i]
-            if isinstance(result, Exception):
-                LOGGER.error(f"Failed to read block {start_addr_1based}: {result}")
-                continue
-
-            has_successful_read = True
-            for offset, reg_val in enumerate(result):
-                key = str(start_addr_1based - 1 + offset)
-                all_registers[key] = reg_val
-
-        if not has_successful_read:
-            msg = "Failed to read any data blocks from the device."
-            raise ModbusConnectionError(msg)
-
-        return all_registers
 
 
 class SystemairWebApiClient(SystemairClientBase):

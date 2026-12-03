@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import AsyncMock, MagicMock
 
 from custom_components.systemair.api import (
     READ_BLOCKS_ALARM_DETAILS,
@@ -27,7 +28,7 @@ class ApiProfileReadBlocksTest(unittest.IsolatedAsyncioTestCase):
 
     def test_modbus_client_defaults_to_save_profile_blocks(self) -> None:
         """Modbus TCP clients use SAVE profile defaults when no profile is supplied."""
-        client = SystemairModbusClient(host="127.0.0.1", port=502, slave_id=1)
+        client = SystemairModbusClient(MagicMock(), host="127.0.0.1", port=502, slave_id=1)
 
         assert client.read_blocks == SAVE_PROFILE.read_blocks  # noqa: S101
         assert client.alarm_detail_blocks == SAVE_PROFILE.alarm_detail_blocks  # noqa: S101
@@ -37,6 +38,7 @@ class ApiProfileReadBlocksTest(unittest.IsolatedAsyncioTestCase):
     def test_modbus_client_accepts_custom_profile_blocks(self) -> None:
         """Modbus TCP clients can be configured with profile-specific polling."""
         client = SystemairModbusClient(
+            MagicMock(),
             host="127.0.0.1",
             port=502,
             slave_id=1,
@@ -55,6 +57,7 @@ class ApiProfileReadBlocksTest(unittest.IsolatedAsyncioTestCase):
         """Explicit profile overrides are not replaced by SAVE defaults when falsy."""
         clients = (
             SystemairModbusClient(
+                MagicMock(),
                 host="127.0.0.1",
                 port=502,
                 slave_id=1,
@@ -64,6 +67,7 @@ class ApiProfileReadBlocksTest(unittest.IsolatedAsyncioTestCase):
                 test_register=0,
             ),
             SystemairSerialClient(
+                MagicMock(),
                 port="COM1",
                 read_blocks=(),
                 alarm_detail_blocks=(),
@@ -81,32 +85,20 @@ class ApiProfileReadBlocksTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_modbus_client_read_registers_uses_one_based_addresses(self) -> None:
         """Modbus TCP read_registers converts one-based profile addresses to zero-based transport offsets."""
-        client = SystemairModbusClient(host="127.0.0.1", port=502, slave_id=1)
-        calls = []
-
-        async def fake_queue_request(request_type: str, address: int, **kwargs: int) -> list[int]:
-            calls.append((request_type, address, kwargs))
-            return [42]
-
-        client._queue_request = fake_queue_request  # noqa: SLF001
+        client = SystemairModbusClient(MagicMock(), host="127.0.0.1", port=502, slave_id=1)
+        client._unit = MagicMock(connected=True, read_holding_registers=AsyncMock(return_value=[42]))  # noqa: SLF001
 
         result = await client.read_registers(501, count=2)
 
         assert result == [42]  # noqa: S101
-        assert calls == [("read", 500, {"count": 2})]  # noqa: S101
+        client._unit.read_holding_registers.assert_awaited_once_with(address=500, count=2)  # noqa: SLF001
 
     async def test_serial_client_read_registers_uses_one_based_addresses(self) -> None:
         """Serial read_registers converts one-based profile addresses to zero-based transport offsets."""
-        client = SystemairSerialClient(port="COM1")
-        calls = []
-
-        async def fake_queue_request(request_type: str, address: int, **kwargs: int) -> list[int]:
-            calls.append((request_type, address, kwargs))
-            return [24]
-
-        client._queue_request = fake_queue_request  # noqa: SLF001
+        client = SystemairSerialClient(MagicMock(), port="COM1")
+        client._unit = MagicMock(connected=True, read_holding_registers=AsyncMock(return_value=[24]))  # noqa: SLF001
 
         result = await client.read_registers(601, count=1)
 
         assert result == [24]  # noqa: S101
-        assert calls == [("read", 600, {"count": 1})]  # noqa: S101
+        client._unit.read_holding_registers.assert_awaited_once_with(address=600, count=1)  # noqa: SLF001

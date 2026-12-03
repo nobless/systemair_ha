@@ -844,6 +844,9 @@
         },
         "downgrade_not_supported": {
             "message": "This entry was created by a newer version of the integration. Update the integration, or remove and add the entry again."
+        },
+        "device_in_use": {
+            "message": "The Modbus device at {endpoint} is already used by another integration with different connection settings, and one connection can't use both. Use the same settings in both integrations. {error}"
         }
     },
     "issues": {

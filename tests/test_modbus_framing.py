@@ -5,40 +5,34 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
-from pymodbus import FramerType
+from modbus_connection import ModbusSerialParams, ModbusTcpParams
 
-from custom_components.systemair.api import SystemairModbusClient
+from custom_components.systemair.api import SystemairModbusClient, SystemairSerialClient
 from custom_components.systemair.const import FRAMING_RTU_OVER_TCP, FRAMING_TCP
 
 
-class ModbusFramingTest(unittest.IsolatedAsyncioTestCase):
-    """Verify the TCP client is created with the framer matching the configured framing."""
+class ModbusFramingTest(unittest.TestCase):
+    """Verify the shared connection is asked for with the framer matching the configured framing."""
 
-    async def _connect_and_get_framer(self, client: SystemairModbusClient) -> FramerType:
-        transport = MagicMock()
-        transport.connected = False
-        transport.connect = AsyncMock(return_value=True)
-        with patch("custom_components.systemair.api.AsyncModbusTcpClient", return_value=transport) as tcp_client:
-            await client._ensure_connected()  # noqa: SLF001
-        return tcp_client.call_args.kwargs["framer"]
+    def test_default_framing_is_modbus_tcp(self) -> None:
+        """Entries without a framing setting keep standard Modbus TCP."""
+        client = SystemairModbusClient(MagicMock(), host="127.0.0.1", port=502, slave_id=1)
+        self.assertEqual(client.params, ModbusTcpParams(host="127.0.0.1", port=502))
 
-    async def test_default_framing_is_modbus_tcp(self) -> None:
-        """Existing config entries without a framing setting keep using standard Modbus TCP."""
-        client = SystemairModbusClient(host="127.0.0.1", port=502, slave_id=1)
-        self.assertEqual(await self._connect_and_get_framer(client), FramerType.SOCKET)
+    def test_tcp_framing(self) -> None:
+        """Modbus TCP uses MBAP framing."""
+        client = SystemairModbusClient(MagicMock(), host="127.0.0.1", port=502, slave_id=1, framing=FRAMING_TCP)
+        self.assertEqual(client.params.framer, "socket")
 
-    async def test_tcp_framing(self) -> None:
-        """Explicit Modbus TCP framing uses the socket (MBAP) framer."""
-        client = SystemairModbusClient(host="127.0.0.1", port=502, slave_id=1, framing=FRAMING_TCP)
-        self.assertEqual(await self._connect_and_get_framer(client), FramerType.SOCKET)
+    def test_rtu_over_tcp_framing(self) -> None:
+        """RTU over TCP sends raw RTU frames over the socket."""
+        client = SystemairModbusClient(MagicMock(), host="127.0.0.1", port=8888, slave_id=1, framing=FRAMING_RTU_OVER_TCP)
+        self.assertEqual(client.params, ModbusTcpParams(host="127.0.0.1", port=8888, framer="rtu"))
 
-    async def test_rtu_over_tcp_framing(self) -> None:
-        """RTU over TCP sends raw RTU frames over the TCP socket."""
-        client = SystemairModbusClient(host="127.0.0.1", port=8888, slave_id=1, framing=FRAMING_RTU_OVER_TCP)
-        self.assertEqual(await self._connect_and_get_framer(client), FramerType.RTU)
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_serial_line_settings(self) -> None:
+        """RS485 entries pass their line settings through."""
+        client = SystemairSerialClient(MagicMock(), port="/dev/ttyUSB0", baudrate=19200, bytesize=8, parity="E", stopbits=2, slave_id=3)
+        self.assertEqual(client.params, ModbusSerialParams(device="/dev/ttyUSB0", baudrate=19200, bytesize=8, parity="E", stopbits=2))
+        self.assertEqual(client.slave_id, 3)

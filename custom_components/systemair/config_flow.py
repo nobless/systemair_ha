@@ -258,6 +258,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         profile_id = user_input.get(CONF_DEVICE_PROFILE, DEVICE_PROFILE_SAVE)
         if profile_id == DEVICE_PROFILE_AUTO:
             client = SystemairModbusClient(
+                self.hass,
                 host=user_input[CONF_HOST],
                 port=user_input[CONF_PORT],
                 slave_id=user_input[CONF_SLAVE_ID],
@@ -276,6 +277,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return
 
         client = SystemairModbusClient(
+            self.hass,
             host=user_input[CONF_HOST],
             port=user_input[CONF_PORT],
             slave_id=user_input[CONF_SLAVE_ID],
@@ -292,7 +294,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         profile_id = user_input.get(CONF_DEVICE_PROFILE, DEVICE_PROFILE_SAVE)
 
         if profile_id == DEVICE_PROFILE_AUTO:
-            client = SystemairSerialClient(**serial_kwargs)
+            client = SystemairSerialClient(self.hass, **serial_kwargs)
             try:
                 await client.start()
                 outcome = await async_detect_profile(client)
@@ -306,6 +308,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return
 
         client = SystemairSerialClient(
+            self.hass,
             **serial_kwargs,
             **_profile_client_kwargs(profile_id),
         )
