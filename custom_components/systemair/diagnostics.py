@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_HOST, CONF_IP_ADDRESS, CONF_PASSWORD, CONF_USERNAME
 
-from .const import CONF_DEVICE_ID, CONF_IAM_ADDRESS, CONF_IAM_MAC
+from .const import CONF_DEVICE_ID, CONF_IAM_ADDRESS, CONF_IAM_MAC, CONF_MODBUS_HOST_MAC
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -23,6 +23,7 @@ TO_REDACT = {
     CONF_DEVICE_ID,
     CONF_IAM_ADDRESS,
     CONF_IAM_MAC,
+    CONF_MODBUS_HOST_MAC,
     "unique_id",
     "mac_address",
     "serial_number",
@@ -68,6 +69,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: Systema
                 "iam_sw_version": runtime_data.iam_sw_version,
                 "serial_number": runtime_data.serial_number,
                 "mac_address": runtime_data.mac_address,
+                "modbus_host_mac": runtime_data.modbus_host_mac,
                 "configuration_url": runtime_data.configuration_url,
             },
             TO_REDACT,

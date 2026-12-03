@@ -32,6 +32,7 @@ from .const import (
     CONF_FRAMING,
     CONF_IAM_ADDRESS,
     CONF_IAM_MAC,
+    CONF_MODBUS_HOST_MAC,
     CONF_MODEL,
     CONF_PARITY,
     CONF_SERIAL_PORT,
@@ -266,10 +267,18 @@ def _log_setup(entry: SystemairConfigEntry, api_type: str, profile: DeviceProfil
 
 
 def _apply_linked_iam(entry: SystemairConfigEntry) -> None:
-    """Use the IAM linked to a Modbus entry: its MAC links the device, its address opens the IAM's page."""
+    """
+    Use the network devices linked to a Modbus entry.
+
+    The IAM's MAC links the device and its address opens the IAM's page. The
+    Modbus host's MAC (a TCP gateway or network RS485 adapter) links it too.
+    """
     if entry.runtime_data.api_type not in (API_TYPE_MODBUS_TCP, API_TYPE_MODBUS_SERIAL):
         return
     entry.runtime_data.mac_address = entry.data.get(CONF_IAM_MAC)
+    entry.runtime_data.modbus_host_mac = entry.data.get(CONF_MODBUS_HOST_MAC)
+    if entry.runtime_data.modbus_host_mac:
+        LOGGER.debug("Linked Modbus host: MAC %s", entry.runtime_data.modbus_host_mac)
     if iam_address := entry.data.get(CONF_IAM_ADDRESS):
         entry.runtime_data.configuration_url = f"http://{iam_address}"
     if entry.runtime_data.mac_address or iam_address:

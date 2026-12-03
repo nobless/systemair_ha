@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -37,6 +38,7 @@ from .const import (
     CONF_FRAMING,
     CONF_IAM_ADDRESS,
     CONF_IAM_MAC,
+    CONF_MODBUS_HOST_MAC,
     CONF_MODEL,
     CONF_PARITY,
     CONF_SERIAL_PORT,
@@ -192,6 +194,31 @@ def _iam_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
         vol.Optional(CONF_IAM_ADDRESS, description={"suggested_value": defaults.get(CONF_IAM_ADDRESS)}): text,
         vol.Optional(CONF_IAM_MAC, description={"suggested_value": defaults.get(CONF_IAM_MAC)}): text,
     }
+
+
+def _host_mac_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
+    """Return the optional field that links a Modbus entry to the Modbus host on the network."""
+    text = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.TEXT))
+    return {vol.Optional(CONF_MODBUS_HOST_MAC, description={"suggested_value": defaults.get(CONF_MODBUS_HOST_MAC)}): text}
+
+
+def _resolve_host_mac(user_input: dict[str, Any], errors: dict[str, str]) -> dict[str, Any]:
+    """Return the Modbus host MAC to store, normalized, or flag a value that isn't a MAC."""
+    typed = (user_input.get(CONF_MODBUS_HOST_MAC) or "").strip()
+    mac = device_mac(typed) if typed else None
+    if typed and mac is None:
+        errors[CONF_MODBUS_HOST_MAC] = "invalid_mac"
+        return {}
+    return {CONF_MODBUS_HOST_MAC: mac}
+
+
+def _is_ip_address(value: Any) -> bool:
+    """Return True when the value is an IP address rather than a host name."""
+    try:
+        ipaddress.ip_address(str(value))
+    except ValueError:
+        return False
+    return True
 
 
 def _serial_schema(defaults: dict[str, Any]) -> dict[Any, Any]:
@@ -541,13 +568,14 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unknown"
             else:
                 iam = await self._async_resolve_iam(user_input, errors)
+                iam.update(_resolve_host_mac(user_input, errors))
             if not errors:
                 unique_id = f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}"
                 await self.async_set_unique_id(unique_id)
                 self._abort_if_unique_id_configured()
 
                 user_input.update({key: value for key, value in iam.items() if value is not None})
-                for key in (CONF_IAM_ADDRESS, CONF_IAM_MAC):
+                for key in (CONF_IAM_ADDRESS, CONF_IAM_MAC, CONF_MODBUS_HOST_MAC):
                     if user_input.get(key) is None:
                         user_input.pop(key, None)
                 user_input[CONF_API_TYPE] = API_TYPE_MODBUS_TCP
@@ -573,6 +601,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         )
                     ),
+                    **_host_mac_schema(user_input or {}),
                     **_iam_schema(user_input or {}),
                 }
             ),
@@ -597,13 +626,14 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unknown"
             else:
                 iam = await self._async_resolve_iam(user_input, errors)
+                iam.update(_resolve_host_mac(user_input, errors))
             if not errors:
                 unique_id = f"serial_{user_input[CONF_SERIAL_PORT]}"
                 await self.async_set_unique_id(unique_id)
                 self._abort_if_unique_id_configured()
 
                 user_input.update({key: value for key, value in iam.items() if value is not None})
-                for key in (CONF_IAM_ADDRESS, CONF_IAM_MAC):
+                for key in (CONF_IAM_ADDRESS, CONF_IAM_MAC, CONF_MODBUS_HOST_MAC):
                     if user_input.get(key) is None:
                         user_input.pop(key, None)
                 user_input[CONF_API_TYPE] = API_TYPE_MODBUS_SERIAL
@@ -636,6 +666,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         )
                     ),
+                    **_host_mac_schema(user_input or {}),
                     **_iam_schema(user_input or {}),
                 }
             ),
@@ -739,14 +770,19 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if mac is None:
             return self.async_abort(reason="not_supported")
 
-        # A Modbus entry linked to this IAM: follow the IAM's new address.
+        # A Modbus entry linked to this IAM or Modbus host: follow its new address.
+        linked = False
         for entry in self._async_current_entries(include_ignore=False):
-            if device_mac(entry.data.get(CONF_IAM_MAC)) != mac:
-                continue
-            if entry.data.get(CONF_IAM_ADDRESS) not in (None, discovery_info.ip):
-                LOGGER.debug("Linked IAM %s moved from %s to %s", mac, entry.data.get(CONF_IAM_ADDRESS), discovery_info.ip)
-                self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_IAM_ADDRESS: discovery_info.ip})
-                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            if device_mac(entry.data.get(CONF_IAM_MAC)) == mac:
+                linked = True
+                if entry.data.get(CONF_IAM_ADDRESS) not in (None, discovery_info.ip):
+                    LOGGER.debug("Linked IAM %s moved from %s to %s", mac, entry.data.get(CONF_IAM_ADDRESS), discovery_info.ip)
+                    self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_IAM_ADDRESS: discovery_info.ip})
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            if device_mac(entry.data.get(CONF_MODBUS_HOST_MAC)) == mac:
+                linked = True
+                self._async_follow_modbus_host(entry, mac, discovery_info.ip)
+        if linked:
             return self.async_abort(reason="already_configured")
 
         await self.async_set_unique_id(mac)
@@ -756,6 +792,21 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._api_type = API_TYPE_MODBUS_WEBAPI
         self.context["title_placeholders"] = {"name": discovery_info.ip}
         return await self.async_step_modbus_webapi()
+
+    @callback
+    def _async_follow_modbus_host(self, entry: config_entries.ConfigEntry, mac: str, ip: str) -> None:
+        """Move a Modbus TCP entry to the new IP address of its Modbus host."""
+        host = entry.data.get(CONF_HOST)
+        # Host names resolve by themselves; serial ports are left as typed.
+        if entry.data.get(CONF_API_TYPE) != API_TYPE_MODBUS_TCP or host == ip or not _is_ip_address(host):
+            return
+        unique_id = f"{ip}:{entry.data.get(CONF_PORT, DEFAULT_PORT)}"
+        if self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique_id) is not None:
+            LOGGER.warning("Modbus host %s moved to %s, but another Systemair entry already uses %s", mac, ip, unique_id)
+            return
+        LOGGER.debug("Modbus host %s moved from %s to %s", mac, host, ip)
+        self.hass.config_entries.async_update_entry(entry, unique_id=unique_id, data={**entry.data, CONF_HOST: ip})
+        self.hass.config_entries.async_schedule_reload(entry.entry_id)
 
     async def async_step_reconfigure(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:  # noqa: ARG002
         """Change the connection settings of an existing entry."""
@@ -795,14 +846,16 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unknown"
             else:
                 iam = await self._async_resolve_iam(user_input, errors)
+                iam.update(_resolve_host_mac(user_input, errors))
             if not errors:
-                connection = {key: value for key, value in user_input.items() if key not in (CONF_IAM_ADDRESS, CONF_IAM_MAC)}
+                linked = (CONF_IAM_ADDRESS, CONF_IAM_MAC, CONF_MODBUS_HOST_MAC)
+                connection = {key: value for key, value in user_input.items() if key not in linked}
                 return await self._async_finish_reconfigure(f"{user_input[CONF_HOST]}:{user_input[CONF_PORT]}", {**connection, **iam})
 
         defaults = {**entry.data, **(user_input or {})}
         return self.async_show_form(
             step_id="reconfigure_modbus_tcp",
-            data_schema=vol.Schema({**_tcp_schema(defaults), **_iam_schema(defaults)}),
+            data_schema=vol.Schema({**_tcp_schema(defaults), **_host_mac_schema(defaults), **_iam_schema(defaults)}),
             errors=errors,
         )
 
@@ -831,6 +884,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "unknown"
             else:
                 iam = await self._async_resolve_iam(user_input, errors)
+                iam.update(_resolve_host_mac(user_input, errors))
             if not errors:
                 return await self._async_finish_reconfigure(f"serial_{data_updates[CONF_SERIAL_PORT]}", {**data_updates, **iam})
 
@@ -840,9 +894,10 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             defaults[CONF_SERIAL_PORT] = user_input[CONF_SERIAL_PORT]
             defaults[CONF_IAM_ADDRESS] = user_input.get(CONF_IAM_ADDRESS)
             defaults[CONF_IAM_MAC] = user_input.get(CONF_IAM_MAC)
+            defaults[CONF_MODBUS_HOST_MAC] = user_input.get(CONF_MODBUS_HOST_MAC)
         return self.async_show_form(
             step_id="reconfigure_modbus_serial",
-            data_schema=vol.Schema({**_serial_schema(defaults), **_iam_schema(defaults)}),
+            data_schema=vol.Schema({**_serial_schema(defaults), **_host_mac_schema(defaults), **_iam_schema(defaults)}),
             errors=errors,
         )
 

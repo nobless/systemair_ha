@@ -33,6 +33,7 @@ from custom_components.systemair.const import (
     CONF_FRAMING,
     CONF_IAM_ADDRESS,
     CONF_IAM_MAC,
+    CONF_MODBUS_HOST_MAC,
     CONF_PARITY,
     CONF_SERIAL_PORT,
     CONF_SLAVE_ID,
@@ -153,6 +154,7 @@ def _runtime_data(**kwargs: object) -> SimpleNamespace:
         "configuration_url": None,
         "detected_model": None,
         "mac_address": None,
+        "modbus_host_mac": None,
     }
     defaults.update(kwargs)
     return SimpleNamespace(**defaults)
@@ -206,7 +208,9 @@ class ReconfigureTest(unittest.IsolatedAsyncioTestCase):
         flow.async_set_unique_id.assert_awaited_once_with("10.0.0.2:502")
         flow._abort_if_unique_id_configured.assert_called_once()
         flow.async_update_reload_and_abort.assert_called_once_with(
-            entry, unique_id="10.0.0.2:502", data_updates={**user_input, CONF_IAM_ADDRESS: None, CONF_IAM_MAC: None}
+            entry,
+            unique_id="10.0.0.2:502",
+            data_updates={**user_input, **dict.fromkeys((CONF_IAM_ADDRESS, CONF_IAM_MAC, CONF_MODBUS_HOST_MAC))},
         )
 
     async def test_tcp_same_host_skips_duplicate_check(self) -> None:
@@ -260,6 +264,7 @@ class ReconfigureTest(unittest.IsolatedAsyncioTestCase):
                 CONF_SLAVE_ID: 3,
                 CONF_IAM_ADDRESS: None,
                 CONF_IAM_MAC: None,
+                CONF_MODBUS_HOST_MAC: None,
             },
         )
 
@@ -363,6 +368,7 @@ class DiagnosticsTest(unittest.IsolatedAsyncioTestCase):
             api_type=API_TYPE_MODBUS_WEBAPI,
             profile=SimpleNamespace(profile_id=DEVICE_PROFILE_SAVE),
             mac_address="00:1a:2b:3c:4d:5e",
+            modbus_host_mac="aa:bb:cc:dd:ee:01",
             serial_number="123",
         )
         entry = _entry(
@@ -374,7 +380,7 @@ class DiagnosticsTest(unittest.IsolatedAsyncioTestCase):
         result = await async_get_config_entry_diagnostics(MagicMock(), entry)
 
         dumped = json.dumps(result)
-        for secret in ("10.0.0.1", "secret", "00:1a:2b:3c:4d:5e", '"123"'):
+        for secret in ("10.0.0.1", "secret", "00:1a:2b:3c:4d:5e", "aa:bb:cc:dd:ee:01", '"123"'):
             self.assertNotIn(secret, dumped)
         self.assertEqual(result["coordinator"]["data"], {"1160": 2})
         self.assertEqual(result["device"]["profile"], DEVICE_PROFILE_SAVE)
