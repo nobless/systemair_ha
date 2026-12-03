@@ -33,6 +33,52 @@ class SystemairSelectEntityDescription(SelectEntityDescription):
     options_map: dict[int, str]
 
 
+FAN_LEVEL_OPTIONS = {
+    0: "off",
+    1: "minimum",
+    2: "low",
+    3: "normal",
+    4: "high",
+    5: "maximum",
+}
+
+# (key prefix, register name) for the fan levels each timed or triggered user mode runs at.
+USER_MODE_FAN_LEVELS = (
+    ("crowded", "CROWDED"),
+    ("refresh", "REFRESH"),
+    ("fireplace", "FIREPLACE"),
+    ("away", "AWAY"),
+    ("holiday", "HOLIDAY"),
+    ("cooker_hood", "COOKERHOOD"),
+    ("vacuum_cleaner", "VACUUMCLEANER"),
+)
+
+
+def _fan_level_options(registry: ModbusParameter) -> dict[int, str]:
+    """Return the fan level options inside a register's documented range."""
+    return {value: name for value, name in FAN_LEVEL_OPTIONS.items() if registry.min_value <= value <= registry.max_value}
+
+
+def _user_mode_fan_level_descriptions() -> tuple[SystemairSelectEntityDescription, ...]:
+    """Build supply and extract fan level selects for each user mode, hidden by default."""
+    descriptions: list[SystemairSelectEntityDescription] = []
+    for mode_key, mode_register in USER_MODE_FAN_LEVELS:
+        for fan_key, fan_register in (("supply", "SAF"), ("extract", "EAF")):
+            registry = parameter_map[f"REG_USERMODE_{mode_register}_AIRFLOW_LEVEL_{fan_register}"]
+            descriptions.append(
+                SystemairSelectEntityDescription(
+                    key=f"{mode_key}_{fan_key}_fan_level",
+                    translation_key=f"{mode_key}_{fan_key}_fan_level",
+                    icon="mdi:fan",
+                    entity_category=EntityCategory.CONFIG,
+                    entity_registry_enabled_default=False,
+                    registry=registry,
+                    options_map=_fan_level_options(registry),
+                )
+            )
+    return tuple(descriptions)
+
+
 ENTITY_DESCRIPTIONS = (
     SystemairSelectEntityDescription(
         key="temperature_control_mode",
@@ -119,6 +165,7 @@ ENTITY_DESCRIPTIONS = (
             5: "maximum",
         },
     ),
+    *_user_mode_fan_level_descriptions(),
 )
 
 
