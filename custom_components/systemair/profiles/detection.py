@@ -110,4 +110,5 @@ async def async_detect_profile(client: ProbeClient) -> DetectionOutcome:
     """Read minimal probes and detect the profile safely."""
     save_values = await _read_probe_registers(client, SAVE_PROBE_REGISTERS)
     d24810_values = await _read_probe_registers(client, D24810_PROBE_REGISTERS)
+    LOGGER.debug("Profile probe values: SAVE %s, D24810 %s", save_values, d24810_values)
     return detect_profile_from_probe_values(save_values=save_values, d24810_values=d24810_values)

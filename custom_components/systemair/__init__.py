@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.const import (
@@ -119,6 +120,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
             translation_placeholders={"profile": profile.profile_id, "api_type": api_type},
         )
 
+    _log_setup(entry, api_type, profile)
     if api_type == API_TYPE_MODBUS_WEBAPI:
         max_registers = entry.options.get(CONF_WEB_API_MAX_REGISTERS, DEFAULT_WEB_API_MAX_REGISTERS)
         client = SystemairWebApiClient(
@@ -220,7 +222,47 @@ async def async_setup_entry(hass: HomeAssistant, entry: SystemairConfigEntry) ->
 
     entry.async_on_unload(entry.add_update_listener(async_options_update_listener))
 
+    LOGGER.debug("Setting up platforms for %s: %s", entry.title, _profile_platforms(profile))
     await hass.config_entries.async_forward_entry_setups(entry, _profile_platforms(profile))
+
+
+def _log_setup(entry: SystemairConfigEntry, api_type: str, profile: DeviceProfile) -> None:
+    """Log the connection settings an entry is set up with, without credentials."""
+    if not LOGGER.isEnabledFor(logging.DEBUG):
+        return
+    LOGGER.debug(
+        "Setting up %s (entry %s): connection %s, profile %s, options %s",
+        entry.title,
+        entry.entry_id,
+        api_type,
+        profile.profile_id,
+        dict(entry.options),
+    )
+    data = entry.data
+    if api_type == API_TYPE_MODBUS_WEBAPI:
+        LOGGER.debug(
+            "Connecting over the Web API to %s (password %s)", data[CONF_IP_ADDRESS], "set" if data.get(CONF_PASSWORD) else "not set"
+        )
+    elif api_type == API_TYPE_MODBUS_SERIAL:
+        LOGGER.debug(
+            "Connecting over Modbus RTU on %s: %s baud, %s%s%s, device address %s",
+            data[CONF_SERIAL_PORT],
+            data[CONF_BAUDRATE],
+            data[CONF_BYTESIZE],
+            data[CONF_PARITY],
+            data[CONF_STOPBITS],
+            data[CONF_SLAVE_ID],
+        )
+    elif api_type == API_TYPE_HOMESOLUTION:
+        LOGGER.debug("Connecting to the HomeSolution cloud for device %s", data[CONF_DEVICE_ID])
+    else:
+        LOGGER.debug(
+            "Connecting over Modbus TCP to %s:%s, device address %s, framing %s",
+            data[CONF_HOST],
+            data[CONF_PORT],
+            data[CONF_SLAVE_ID],
+            data.get(CONF_FRAMING, DEFAULT_FRAMING),
+        )
 
 
 def _apply_linked_iam(entry: SystemairConfigEntry) -> None:
@@ -230,6 +272,8 @@ def _apply_linked_iam(entry: SystemairConfigEntry) -> None:
     entry.runtime_data.mac_address = entry.data.get(CONF_IAM_MAC)
     if iam_address := entry.data.get(CONF_IAM_ADDRESS):
         entry.runtime_data.configuration_url = f"http://{iam_address}"
+    if entry.runtime_data.mac_address or iam_address:
+        LOGGER.debug("Linked IAM: MAC %s, address %s", entry.runtime_data.mac_address, iam_address)
 
 
 async def _async_start_modbus_client(client: SystemairModbusClient | SystemairSerialClient) -> None:
@@ -254,6 +298,7 @@ async def _async_identify_save_model(hass: HomeAssistant, entry: SystemairConfig
     runtime_data.detected_model = detected
     issue_id = f"model_mismatch_{entry.entry_id}"
     if detected is None:
+        LOGGER.debug("The unit did not report a model name")
         return
     if model_matches(runtime_data.model, detected):
         LOGGER.debug("Unit reports model %s", detected)
@@ -279,11 +324,13 @@ async def _async_identify_save_model(hass: HomeAssistant, entry: SystemairConfig
 
 async def async_options_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Handle options update."""
+    LOGGER.debug("Options of %s changed to %s, reloading", entry.title, dict(entry.options))
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Handle removal of an entry."""
+    LOGGER.debug("Unloading %s (entry %s)", entry.title, entry.entry_id)
     profile = getattr(entry.runtime_data, "profile", None)
     if profile is None:
         try:

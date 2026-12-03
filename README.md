@@ -191,6 +191,7 @@ Both integrations must use the same connection settings (framing, baud rate and 
 - **Diagnostics:** select **Download diagnostics** in the entry's three dots menu and attach the file to your issue. Addresses, passwords, the MAC address and the serial number are removed from it.
 - **Repairs:** when a SAVE unit reports a different model than the one you configured, a repair under **Settings > System > Repairs** says so. Airflow, power and energy estimates use the configured model, so change it in the options if the unit is right.
 - **Unreachable unit:** when the unit or gateway can't be reached, the integration logs it once at info level and again when it's back, instead of an error on every poll.
+- **Debug logging:** select **Enable debug logging** in the entry's three dots menu, reproduce the problem, then select **Disable debug logging** to download the log. It shows the connection settings used at setup, every register read and write with its address and value, which registers changed on each poll (with their SAVE names), retries and timeouts, Web API requests and replies, HomeSolution cloud refreshes, and what was entered in the setup and options dialogs. Passwords and the HomeSolution e-mail address are never logged, but the log does contain IP and MAC addresses, so check it before posting it publicly.
 
 ## Entities Provided
 

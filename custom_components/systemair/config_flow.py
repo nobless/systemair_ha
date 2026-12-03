@@ -150,6 +150,18 @@ def _profile_client_kwargs(profile_id: str) -> dict[str, Any]:
     }
 
 
+_REDACTED_INPUT_KEYS = frozenset({CONF_PASSWORD, CONF_USERNAME})
+
+
+def _log_input(step: str, user_input: dict[str, Any]) -> None:
+    """Log what was entered in a flow step, without credentials."""
+    LOGGER.debug(
+        "Flow step %s submitted: %s",
+        step,
+        {key: "**REDACTED**" if key in _REDACTED_INPUT_KEYS and value else value for key, value in user_input.items()},
+    )
+
+
 def _label_for(mapping: dict[str, Any], value: Any, default: str) -> str:
     """Return the form label stored for a normalized serial setting."""
     return next((label for label, mapped in mapping.items() if mapped == value), default)
@@ -284,6 +296,12 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             finally:
                 await client.stop()
 
+            LOGGER.debug(
+                "Detected profile %s (SAVE score %s, D24810 score %s)",
+                outcome.profile_id,
+                outcome.save_score,
+                outcome.d24810_score,
+            )
             user_input[CONF_DEVICE_PROFILE] = outcome.profile_id
             return
 
@@ -315,6 +333,12 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             finally:
                 await client.stop()
 
+            LOGGER.debug(
+                "Detected profile %s (SAVE score %s, D24810 score %s)",
+                outcome.profile_id,
+                outcome.save_score,
+                outcome.d24810_score,
+            )
             user_input[CONF_DEVICE_PROFILE] = outcome.profile_id
             return
 
@@ -355,6 +379,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 msg = "Authenticated test read failed"
                 raise SystemairApiClientCommunicationError(msg)
 
+        LOGGER.debug("Web API at %s: MAC %s, model %s", user_input[CONF_IP_ADDRESS], menu.get("mac"), unit_version.get("MB Model"))
         return {
             "mac_address": menu["mac"],
             "model": unit_version["MB Model"],
@@ -367,6 +392,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             session=async_get_clientsession(self.hass),
         )
         response = await client.async_get_endpoint("auth/status")
+        LOGGER.debug("/auth/status on %s: %s", ip_address, response)
         return response if isinstance(response, dict) else {}
 
     async def _get_homesolution_devices(self, user_input: dict) -> list[dict[str, Any]]:
@@ -411,6 +437,11 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         elif "account" in data and "devices" in data.get("account", {}):
             devices = data.get("account", {}).get("devices", [])
 
+        LOGGER.debug(
+            "HomeSolution account has %d devices: %s",
+            len(devices),
+            [device.get("identifier") or device.get("id") for device in devices],
+        )
         if not devices:
             msg = "no_devices_found"
             raise ValueError(msg)
@@ -447,6 +478,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors[CONF_IAM_ADDRESS] = "iam_unreachable"
                 return {}
             reported = device_mac(menu.get("mac") if isinstance(menu, dict) else None)
+            LOGGER.debug("IAM at %s reports MAC %s (entered: %s)", address, reported, mac)
             if reported is None:
                 errors[CONF_IAM_ADDRESS] = "iam_unreachable"
                 return {}
@@ -455,11 +487,13 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return {}
             mac = reported
 
+        LOGGER.debug("Linking IAM: address %s, MAC %s", address, mac)
         return {CONF_IAM_ADDRESS: address, CONF_IAM_MAC: mac}
 
     async def async_step_user(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:
         """Handle the initial step - select API type."""
         if user_input is not None:
+            _log_input("user", user_input)
             self._api_type = user_input[CONF_API_TYPE]
 
             if self._api_type == API_TYPE_MODBUS_TCP:
@@ -493,6 +527,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle Modbus TCP configuration."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            _log_input("modbus_tcp", user_input)
             try:
                 await self._validate_modbus_tcp_connection(user_input)
             except ProfileAutoDetectionFailedError as e:
@@ -548,6 +583,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle Modbus Serial configuration."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            _log_input("modbus_serial", user_input)
             try:
                 await self._validate_serial_connection(user_input)
             except ProfileAutoDetectionFailedError as e:
@@ -606,7 +642,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_modbus_webapi(  # noqa: PLR0912
+    async def async_step_modbus_webapi(  # noqa: PLR0912, PLR0915
         self, user_input: dict | None = None
     ) -> config_entries.ConfigFlowResult:
         """Handle Modbus WebAPI configuration."""
@@ -614,6 +650,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         require_password = False
 
         if user_input is not None:
+            _log_input("modbus_webapi", user_input)
             ip_address = user_input.get(CONF_IP_ADDRESS, "").strip()
             try:
                 status = await self._webapi_status(ip_address)
@@ -698,6 +735,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         address of a linked Modbus entry, up to date.
         """
         mac = device_mac(discovery_info.macaddress)
+        LOGGER.debug("DHCP discovery: %s at %s (%s)", mac or discovery_info.macaddress, discovery_info.ip, discovery_info.hostname)
         if mac is None:
             return self.async_abort(reason="not_supported")
 
@@ -706,6 +744,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if device_mac(entry.data.get(CONF_IAM_MAC)) != mac:
                 continue
             if entry.data.get(CONF_IAM_ADDRESS) not in (None, discovery_info.ip):
+                LOGGER.debug("Linked IAM %s moved from %s to %s", mac, entry.data.get(CONF_IAM_ADDRESS), discovery_info.ip)
                 self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_IAM_ADDRESS: discovery_info.ip})
                 self.hass.config_entries.async_schedule_reload(entry.entry_id)
             return self.async_abort(reason="already_configured")
@@ -721,6 +760,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:  # noqa: ARG002
         """Change the connection settings of an existing entry."""
         api_type = self._get_reconfigure_entry().data.get(CONF_API_TYPE, API_TYPE_MODBUS_TCP)
+        LOGGER.debug("Reconfiguring %s (%s)", self._get_reconfigure_entry().title, api_type)
         if api_type == API_TYPE_MODBUS_SERIAL:
             return await self.async_step_reconfigure_modbus_serial()
         if api_type == API_TYPE_MODBUS_WEBAPI:
@@ -743,6 +783,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            _log_input("reconfigure_modbus_tcp", user_input)
             candidate = {**entry.data, **user_input}
             try:
                 await self._validate_modbus_tcp_connection(candidate)
@@ -770,6 +811,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            _log_input("reconfigure_modbus_serial", user_input)
             serial_kwargs = _serial_client_kwargs_from_input(user_input)
             data_updates = {
                 CONF_SERIAL_PORT: serial_kwargs["port"],
@@ -809,6 +851,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            _log_input("reconfigure_modbus_webapi", user_input)
             ip_address = user_input[CONF_IP_ADDRESS].strip()
             # An empty password field keeps the stored password.
             password = user_input.get(CONF_PASSWORD) or entry.data.get(CONF_PASSWORD)
@@ -856,6 +899,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> config_entries.ConfigFlowResult:
         """Trigger reauth — typically because /auth/login started rejecting the stored password."""
+        LOGGER.debug("Reauthentication requested for entry %s", self.context.get("entry_id"))
         self._reauth_entry_data = dict(entry_data)
         return await self.async_step_reauth_confirm()
 
@@ -865,6 +909,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reauth_entry()
 
         if user_input is not None:
+            _log_input("reauth_confirm", user_input)
             merged = {**self._reauth_entry_data, CONF_PASSWORD: user_input[CONF_PASSWORD]}
             try:
                 if entry.data.get(CONF_API_TYPE) == API_TYPE_HOMESOLUTION:
@@ -920,6 +965,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Handle HomeSolution configuration."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            _log_input("homesolution", user_input)
             try:
                 devices = await self._get_homesolution_devices(user_input)
             except ValueError as e:
@@ -954,6 +1000,7 @@ class SystemairVSRConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_homesolution_device(self, user_input: dict | None = None) -> config_entries.ConfigFlowResult:
         """Handle HomeSolution device selection."""
         if user_input is not None:
+            _log_input("homesolution_device", user_input)
             device_id = user_input[CONF_DEVICE_ID]
             selected_device = next((d for d in self._homesolution_devices if (d.get("identifier") or d.get("id")) == device_id), None)
 
@@ -1014,6 +1061,7 @@ class SystemairOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             current_model = self.config_entry.options.get(CONF_MODEL, self.config_entry.data.get(CONF_MODEL, "VSR 300"))
             user_input = _reset_airflow_calibration_on_model_change(user_input, current_model)
+            LOGGER.debug("Saving options for %s: %s", self.config_entry.title, user_input)
             # The entry title follows the model; it's synced in async_setup_entry
             # so saving options triggers a single reload.
             return self.async_create_entry(title="", data=user_input)
