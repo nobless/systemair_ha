@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import socket
+import time
 from abc import ABC, abstractmethod
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, NoReturn
+from urllib.parse import unquote
 
 import aiohttp
 import async_timeout
@@ -281,7 +284,13 @@ class _SystemairUnitClient(SystemairClientBase):
             raise ModbusConnectionError(msg) from err
         unit.require_timeout(self._timeout)
         self._unit = unit
-        LOGGER.debug("Using Modbus unit %s on %s", self.slave_id, self.endpoint)
+        LOGGER.debug(
+            "Using Modbus unit %s via %s (timeout %ss, %s hold)",
+            self.slave_id,
+            self.params,
+            self._timeout,
+            "config entry" if self._entry is not None else "temporary",
+        )
 
     async def stop(self) -> None:
         """
@@ -290,6 +299,8 @@ class _SystemairUnitClient(SystemairClientBase):
         A config entry's hold is released by Home Assistant when the entry
         unloads; a config flow's hold is released here.
         """
+        if self._unit is not None:
+            LOGGER.debug("Releasing Modbus unit %s on %s", self.slave_id, self.endpoint)
         self._unit = None
         if self._temporary_hold is not None:
             stack, self._temporary_hold = self._temporary_hold, None
@@ -298,13 +309,15 @@ class _SystemairUnitClient(SystemairClientBase):
     async def test_connection(self) -> bool:
         """Read the profile's test register to validate the connection."""
         started_here = self._unit is None
+        LOGGER.debug("Testing connection to unit %s on %s by reading register %s", self.slave_id, self.endpoint, self.test_register)
         try:
             await self.start()
-            await self.read_registers(self.test_register, 1)
+            values = await self.read_registers(self.test_register, 1)
         except (TimeoutError, ModbusConnectionError) as err:
             LOGGER.error("Failed to connect during test: %s", err)
             return False
         else:
+            LOGGER.debug("Connection test to %s succeeded, register %s = %s", self.endpoint, self.test_register, values)
             return True
         finally:
             if started_here:
@@ -320,27 +333,46 @@ class _SystemairUnitClient(SystemairClientBase):
         for attempt in range(self._max_retries):
             delay = self._base_delay * (2**attempt)
             was_connected = self._unit.connected
+            if not was_connected:
+                LOGGER.debug("Link to %s is not open; %s will open it", self.endpoint, description)
             try:
                 return await request(self._unit)
             except ModbusTimeoutError as err:
                 timeouts += 1
                 if timeouts >= self._max_timeouts:
+                    LOGGER.debug("Giving up on %s after %d timeouts: %s", description, timeouts, err)
                     msg = f"No response from unit {self.slave_id} at {self.endpoint} on {description}: {err}"
                     raise ModbusNoResponseError(msg) from err
-                LOGGER.debug("Timeout during %s: %s. Retrying...", description, err)
+                LOGGER.debug("Timeout during %s (attempt %d/%d): %s. Retrying...", description, attempt + 1, self._max_retries, err)
             except (ServerDeviceBusyError, GatewayTargetError) as err:
-                LOGGER.debug("Device busy/unresponsive (%s) on %s. Retrying in %.2fs...", err, description, delay)
+                LOGGER.debug(
+                    "Device busy/unresponsive (%s) on %s (attempt %d/%d). Retrying in %.2fs...",
+                    err,
+                    description,
+                    attempt + 1,
+                    self._max_retries,
+                    delay,
+                )
                 await asyncio.sleep(delay)
             except ModbusExceptionError as err:
+                LOGGER.debug("Unit %s answered %s with a Modbus exception: %r", self.slave_id, description, err)
                 msg = f"Unrecoverable Modbus error on {description}: {err}"
                 raise ModbusConnectionError(msg) from err
             except (LinkConnectionError, ModbusProtocolError, TimeoutError, OSError) as err:
                 if not was_connected and isinstance(err, (LinkConnectionError, OSError)) and not isinstance(err, TimeoutError):
                     # The link could not be opened at all; retrying here only
                     # multiplies the connect timeout for every remaining block.
+                    LOGGER.debug("Could not open the link to %s for %s: %r", self.endpoint, description, err)
                     msg = f"Could not connect to the Systemair unit at {self.endpoint}: {err}"
                     raise ModbusConnectFailedError(msg) from err
-                LOGGER.warning("Connection error during %s: %s. Retrying...", description, err)
+                LOGGER.warning(
+                    "Connection error during %s (attempt %d/%d): %s. Retrying in %.2fs...",
+                    description,
+                    attempt + 1,
+                    self._max_retries,
+                    err,
+                    delay,
+                )
                 await asyncio.sleep(delay)
 
         msg = f"Failed to execute Modbus {description} after {self._max_retries} attempts."
@@ -348,25 +380,32 @@ class _SystemairUnitClient(SystemairClientBase):
 
     async def read_registers(self, address_1based: int, count: int = 1) -> list[int]:
         """Read one-based holding registers."""
-        return await self._execute(
+        values = await self._execute(
             f"read of {count} at {address_1based}",
             lambda unit: unit.read_holding_registers(address=address_1based - 1, count=count),
         )
+        LOGGER.debug("Unit %s registers %s-%s: %s", self.slave_id, address_1based, address_1based + count - 1, values)
+        return values
 
     async def write_register(self, address_1based: int, value: int) -> None:
         """Write a single one-based holding register."""
+        LOGGER.debug("Writing %s to register %s on unit %s", value, address_1based, self.slave_id)
         await self._execute(f"write at {address_1based}", lambda unit: unit.write_register(address=address_1based - 1, value=value))
+        LOGGER.debug("Write of register %s accepted", address_1based)
 
     async def write_registers(self, address_1based: int, values: list[int]) -> None:
         """Write consecutive one-based holding registers in one request."""
         values = list(values)
+        LOGGER.debug("Writing %s to registers starting at %s on unit %s", values, address_1based, self.slave_id)
         await self._execute(
             f"write of {len(values)} at {address_1based}",
             lambda unit: unit.write_registers(address=address_1based - 1, values=values),
         )
+        LOGGER.debug("Write of %d registers at %s accepted", len(values), address_1based)
 
     async def write_registers_32bit(self, address_1based: int, value: int) -> None:
         """Write a 32-bit value across two registers, low word first."""
+        LOGGER.debug("Writing 32-bit value %s to registers %s-%s", value, address_1based, address_1based + 1)
         await self.write_registers(address_1based, [value & 0xFFFF, (value >> 16) & 0xFFFF])
 
     async def get_all_data(
@@ -384,6 +423,9 @@ class _SystemairUnitClient(SystemairClientBase):
 
         all_registers: dict[str, int] = {}
         has_successful_read = False
+        failed_blocks = 0
+        started = time.monotonic()
+        LOGGER.debug("Reading %d register blocks from unit %s on %s: %s", len(read_blocks), self.slave_id, self.endpoint, read_blocks)
         for start, count in read_blocks:
             try:
                 registers = await self.read_registers(start, count)
@@ -398,10 +440,12 @@ class _SystemairUnitClient(SystemairClientBase):
                     msg = f"Failed to read data from the device: {err}"
                     raise ModbusConnectionError(msg) from err
                 LOGGER.error("Failed to read block %s: %s", start, err)
+                failed_blocks += 1
                 continue
             except ModbusConnectionError as err:
                 # Other blocks may still be readable.
                 LOGGER.error("Failed to read block %s: %s", start, err)
+                failed_blocks += 1
                 continue
 
             has_successful_read = True
@@ -412,6 +456,14 @@ class _SystemairUnitClient(SystemairClientBase):
             msg = "Failed to read any data blocks from the device."
             raise ModbusConnectionError(msg)
 
+        LOGGER.debug(
+            "Read %d registers in %d/%d blocks from %s in %.3fs",
+            len(all_registers),
+            len(read_blocks) - failed_blocks,
+            len(read_blocks),
+            self.endpoint,
+            time.monotonic() - started,
+        )
         return all_registers
 
 
@@ -525,6 +577,12 @@ class SystemairWebApiClient(SystemairClientBase):
         self.read_blocks = SAVE_PROFILE.read_blocks
         self.alarm_detail_blocks = SAVE_PROFILE.alarm_detail_blocks
         self.alarm_history_blocks = SAVE_PROFILE.alarm_history_blocks
+        LOGGER.debug(
+            "Web API client for %s: up to %d registers per request, password %s",
+            address,
+            self._max_registers_per_request,
+            "set" if password is not None else "not set",
+        )
 
     @property
     def address(self) -> str:
@@ -535,6 +593,7 @@ class SystemairWebApiClient(SystemairClientBase):
         """Update the stored password and force re-auth on the next request."""
         self._password = password
         self._authenticated = False
+        LOGGER.debug("Web API password for %s updated; next request logs in again", self._address)
 
     async def async_test_connection(self) -> Any:
         """Test connection to API (legacy method for compatibility)."""
@@ -547,6 +606,7 @@ class SystemairWebApiClient(SystemairClientBase):
         Validates an authenticated read of a known register so we surface
         invalid-password problems here rather than during the first poll.
         """
+        LOGGER.debug("Testing Web API connection to %s", self._address)
         try:
             if self._password is not None:
                 await self._ensure_authenticated(force=True)
@@ -561,6 +621,7 @@ class SystemairWebApiClient(SystemairClientBase):
             LOGGER.error("Failed to connect during test: %s", e)
             return False
         else:
+            LOGGER.debug("Web API connection test to %s succeeded", self._address)
             return True
 
     async def async_get_endpoint(self, endpoint: str) -> Any:
@@ -575,6 +636,8 @@ class SystemairWebApiClient(SystemairClientBase):
             succeeded = 0
             self.last_read_error = None
             chunks, partners = _build_register_chunks(reg, self._max_registers_per_request)
+            started = time.monotonic()
+            LOGGER.debug("Reading %d registers from %s in %d chunks", sum(len(chunk) for chunk in chunks), self._address, len(chunks))
 
             for chunk_idx, chunk in enumerate(chunks):
                 if chunk_idx:
@@ -598,10 +661,19 @@ class SystemairWebApiClient(SystemairClientBase):
                 msg = f"Failed to read any WebAPI chunk: {errors[-1]}"
                 raise ModbusConnectionError(msg) from errors[-1]
             self.last_read_error = errors[-1] if errors else None
+            LOGGER.debug(
+                "Read %d registers in %d/%d chunks from %s in %.3fs",
+                len(all_data),
+                succeeded,
+                len(chunks),
+                self._address,
+                time.monotonic() - started,
+            )
             return all_data
 
     async def async_set_data(self, registry: ModbusParameter, value: int) -> Any:
         """Write data to the API."""
+        LOGGER.debug("Writing %s to register %s (%s) via Web API", value, registry.register, registry.short)
         async with self._lock:
             query_params = f"%22{registry.register - 1}%22:{value}"
             url = f"http://{self._address}/mwrite?{{{query_params}}}"
@@ -609,6 +681,7 @@ class SystemairWebApiClient(SystemairClientBase):
 
     async def write_register(self, address_1based: int, value: int) -> None:
         """Write a single holding register (compatibility with Modbus TCP client)."""
+        LOGGER.debug("Writing %s to register %s via Web API", value, address_1based)
         async with self._lock:
             query_params = f"%22{address_1based - 1}%22:{value}"
             url = f"http://{self._address}/mwrite?{{{query_params}}}"
@@ -619,6 +692,14 @@ class SystemairWebApiClient(SystemairClientBase):
         async with self._lock:
             low_word = value & 0xFFFF
             high_word = (value >> 16) & 0xFFFF
+            LOGGER.debug(
+                "Writing 32-bit value %s to registers %s-%s via Web API (low %s, high %s)",
+                value,
+                address_1based,
+                address_1based + 1,
+                low_word,
+                high_word,
+            )
 
             # Write both registers: low word first, then high word
             query_params = f"%22{address_1based - 1}%22:{low_word},%22{address_1based}%22:{high_word}"
@@ -627,6 +708,7 @@ class SystemairWebApiClient(SystemairClientBase):
 
     async def write_registers(self, address_1based: int, values: list[int]) -> None:
         """Write consecutive holding registers in one request."""
+        LOGGER.debug("Writing %s to registers starting at %s via Web API", values, address_1based)
         async with self._lock:
             query_params = ",".join(f"%22{address_1based - 1 + offset}%22:{value}" for offset, value in enumerate(values))
             url = f"http://{self._address}/mwrite?{{{query_params}}}"
@@ -646,6 +728,8 @@ class SystemairWebApiClient(SystemairClientBase):
             if enable_alarm_history:
                 read_blocks.extend(self.alarm_history_blocks)
 
+            started = time.monotonic()
+            LOGGER.debug("Reading %d register blocks from %s: %s", len(read_blocks), self._address, read_blocks)
             tasks = []
             for start, count in read_blocks:
                 tasks.append(self._read_block(start, count))
@@ -664,7 +748,7 @@ class SystemairWebApiClient(SystemairClientBase):
             for i, result in enumerate(results):
                 start_addr_1based, _ = read_blocks[i]
                 if isinstance(result, Exception):
-                    LOGGER.error(f"Failed to read block {start_addr_1based}: {result}")
+                    LOGGER.error("Failed to read block %s: %s", start_addr_1based, result)
                     continue
 
                 has_successful_read = True
@@ -674,6 +758,13 @@ class SystemairWebApiClient(SystemairClientBase):
                 msg = "Failed to read any data blocks from the device."
                 raise ModbusConnectionError(msg)
 
+            LOGGER.debug(
+                "Read %d registers in %d blocks from %s in %.3fs",
+                len(all_registers),
+                len(read_blocks),
+                self._address,
+                time.monotonic() - started,
+            )
             return all_registers
 
     async def _read_block(self, start: int, count: int) -> dict[str, Any]:
@@ -733,9 +824,12 @@ class SystemairWebApiClient(SystemairClientBase):
                 msg = f"Failed to query /auth/status: {exception}"
                 raise SystemairApiClientCommunicationError(msg) from exception
 
+            LOGGER.debug("/auth/status on %s: %s", self._address, status_payload)
             if not status_payload.get("configured", False):
                 msg = "No password is configured on the device. Set one in the IAM web UI first."
                 raise SystemairAuthRequiredError(msg)
+
+            LOGGER.debug("Logging in to %s (forced: %s)", self._address, force)
 
             login_url = f"http://{self._address}/auth/login"
             try:
@@ -817,6 +911,7 @@ class SystemairWebApiClient(SystemairClientBase):
         """
         response_body = await response.text()
         stripped = response_body.strip() if response_body else ""
+        LOGGER.debug("Response (HTTP %s): %.500s", getattr(response, "status", "?"), stripped)
 
         if not stripped:
             LOGGER.warning("Received empty response from device")
@@ -896,9 +991,12 @@ class SystemairWebApiClient(SystemairClientBase):
         if expects_data:
             await self._ensure_authenticated()
 
+        debug = LOGGER.isEnabledFor(logging.DEBUG)
         for attempt in range(max_retries):
             try:
                 async with async_timeout.timeout(10):
+                    if debug:
+                        LOGGER.debug("%s %s (attempt %d/%d)", method.upper(), unquote(url), attempt + 1, max_retries)
                     response = await self._session.request(
                         method=method,
                         url=url,

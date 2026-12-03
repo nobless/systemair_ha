@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -45,6 +46,42 @@ TRANSIENT_FAILURE_THRESHOLD = 3
 # A failed Modbus poll is retried once after this delay to ride out a single
 # dropped or corrupted frame on the gateway.
 MODBUS_POLL_RETRY_DELAY = 2.0
+
+# Most changed registers listed in one debug line; the rest are counted.
+MAX_LOGGED_CHANGES = 60
+
+_REGISTER_NAMES: dict[int, str] = {}
+
+
+def _register_label(address_0based: int) -> str:
+    """Return the one-based address of a register, with its SAVE name when known, for logs."""
+    if not _REGISTER_NAMES:
+        _REGISTER_NAMES.update({param.register - 1: param.short for param in parameter_map.values()})
+    name = _REGISTER_NAMES.get(address_0based)
+    return f"{name}({address_0based + 1})" if name else str(address_0based + 1)
+
+
+def _log_register_changes(old: dict[str, Any] | None, new: dict[str, Any]) -> None:
+    """Log which raw registers changed since the previous poll, with one-based addresses."""
+    if not LOGGER.isEnabledFor(logging.DEBUG):
+        return
+    if not old:
+        LOGGER.debug(
+            "First poll returned %d registers (one-based address: raw value): %s",
+            len(new),
+            {int(key) + 1: value for key, value in sorted(new.items(), key=lambda item: int(item[0]))},
+        )
+        return
+    changes = [
+        f"{_register_label(int(key))} {old.get(key)}->{value}"
+        for key, value in sorted(new.items(), key=lambda item: int(item[0]))
+        if old.get(key) != value
+    ]
+    if not changes:
+        LOGGER.debug("Poll returned %d registers, none changed", len(new))
+        return
+    more = f" (+{len(changes) - MAX_LOGGED_CHANGES} more)" if len(changes) > MAX_LOGGED_CHANGES else ""
+    LOGGER.debug("Poll returned %d registers, %d changed: %s%s", len(new), len(changes), ", ".join(changes[:MAX_LOGGED_CHANGES]), more)
 
 
 class InvalidBooleanValueError(HomeAssistantError):
@@ -91,6 +128,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.client.set_update_callback(self.async_set_updated_data_from_ws)
 
         self.modbus_parameters: list[ModbusParameter] = []
+        LOGGER.debug("Coordinator uses %s, polling every %ss", type(client).__name__, update_interval_seconds)
 
         super().__init__(
             hass=hass,
@@ -241,6 +279,16 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Modbus registers are 16-bit; signed values go out as two's complement.
                 value_to_write &= 0xFFFF
 
+        LOGGER.debug(
+            "Setting %s (register %s) to %r: raw value %s (scale %s, limits %s..%s)",
+            register.short,
+            register.register,
+            value,
+            value_to_write,
+            register.scale_factor or 1,
+            register.min_value,
+            register.max_value,
+        )
         try:
             await self.client.write_register(register.register, value_to_write)
             self._apply_written_values({register.register: value_to_write})
@@ -257,6 +305,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_modbus_data_32bit(self, register: ModbusParameter, value: int) -> None:
         """Set the data for a 32-bit Modbus register."""
+        LOGGER.debug("Setting 32-bit %s (registers %s-%s) to %s", register.short, register.register, register.register + 1, value)
         try:
             await self.client.write_registers_32bit(register.register, value)
             self._apply_written_values({register.register: value & 0xFFFF, register.register + 1: (value >> 16) & 0xFFFF})
@@ -273,6 +322,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_modbus_registers(self, register: ModbusParameter, values: list[int]) -> None:
         """Write raw values to consecutive holding registers starting at ``register``."""
+        LOGGER.debug("Setting %s (registers starting at %s) to %s", register.short, register.register, values)
         try:
             await self.client.write_registers(register.register, values)
             self._apply_written_values({register.register + offset: value for offset, value in enumerate(values)})
@@ -288,6 +338,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def async_set_updated_data_from_ws(self) -> None:
         """Update data from WebSocket callback."""
         if self.client.unit:
+            LOGGER.debug("HomeSolution pushed an update")
             self.hass.loop.call_soon_threadsafe(self.async_set_updated_data, self.client.unit)
 
     async def async_setup_webapi(self) -> None:
@@ -304,6 +355,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.config_entry.runtime_data.mb_model = unit_version.get("MB Model", "Unknown")
             self.config_entry.runtime_data.mb_sw_version = unit_version.get("MB SW version", "Unknown")
             self.config_entry.runtime_data.iam_sw_version = unit_version.get("IAM SW version", "Unknown")
+            LOGGER.debug("IAM at %s reports menu %s and unit version %s", self.client.address, menu, unit_version)
 
             # Set configuration URL for web interface access
             if hasattr(self.client, "address"):
@@ -329,6 +381,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # The first refresh reads every block so all entities have data
             # immediately; later polls only read registers entities asked for.
             if self.modbus_parameters and self.data is not None:
+                LOGGER.debug("Polling the %d registers entities use", len(self.modbus_parameters))
                 new_data = await self.client.async_get_data(self.modbus_parameters)
                 partial_error = getattr(self.client, "last_read_error", None)
             else:
@@ -341,6 +394,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except (ModbusConnectionError, SystemairApiClientError) as err:
             return self._transient_failure(err)
 
+        _log_register_changes(self.data, new_data)
         merged = {**self.data, **new_data} if self.data else new_data
         if partial_error is not None:
             self._transient_failure(partial_error)
@@ -371,6 +425,9 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except (ModbusConnectionError, SystemairApiClientError) as retry_err:
                 return self._transient_failure(retry_err)
 
+        if self._transient_failures:
+            LOGGER.debug("Modbus poll recovered after %d failed polls", self._transient_failures)
+        _log_register_changes(self.data, new_data)
         self._transient_failures = 0
         return new_data
 
@@ -396,6 +453,7 @@ class SystemairDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             enable_alarm_history = self.config_entry.options.get(
                 CONF_ENABLE_ALARM_HISTORY, default_enable_alarm_history(is_webapi=self._is_webapi)
             )
+            LOGGER.debug("Polling (alarm details: %s, alarm history: %s)", enable_alarm_details, enable_alarm_history)
             if self._is_webapi:
                 return await self._async_update_webapi_data(
                     enable_alarm_details=enable_alarm_details,

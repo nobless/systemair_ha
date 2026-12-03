@@ -77,7 +77,9 @@ class SystemairHomeSolutionClient(SystemairClientBase):
 
     async def start(self) -> None:
         """Start the client."""
+        _LOGGER.debug("Logging in to HomeSolution for device %s", self.device_id)
         await asyncio.to_thread(self.authenticator.authenticate)
+        _LOGGER.debug("Logged in; discovering HomeSolution views for device %s", self.device_id)
         self.api = SystemairAPI(access_token=self.authenticator.access_token)
         self.unit = VentilationUnit(self.device_id, "Systemair Unit")
 
@@ -91,6 +93,13 @@ class SystemairHomeSolutionClient(SystemairClientBase):
             else:
                 self._merge_refresh_values(result.values)
                 self._available = True
+                _LOGGER.debug(
+                    "Discovery for device %s: routes %s, %d values, errors %s",
+                    self.device_id,
+                    result.successful_routes,
+                    len(result.values),
+                    result.errors,
+                )
                 _LOGGER.info(
                     "Device %s is online with %d HomeSolution views",
                     self.device_id,
@@ -107,6 +116,7 @@ class SystemairHomeSolutionClient(SystemairClientBase):
 
         # Setup WebSocket - allow it to fail gracefully
         try:
+            _LOGGER.debug("Opening the HomeSolution WebSocket for device %s", self.device_id)
             self.websocket = self._create_websocket()
             await asyncio.to_thread(self.websocket.connect)
         except Exception as e:  # noqa: BLE001
@@ -135,6 +145,8 @@ class SystemairHomeSolutionClient(SystemairClientBase):
         if not force and self.authenticator.is_token_valid():
             return False
 
+        _LOGGER.debug("Refreshing the HomeSolution access token for device %s (forced: %s)", self.device_id, force)
+
         try:
             await asyncio.to_thread(self.authenticator.refresh_access_token)
             _LOGGER.debug("Access token refreshed for device %s", self.device_id)
@@ -150,6 +162,7 @@ class SystemairHomeSolutionClient(SystemairClientBase):
 
     async def _reconnect_websocket(self) -> None:
         """Disconnect any existing WebSocket and reopen with the current token."""
+        _LOGGER.debug("Reconnecting the HomeSolution WebSocket for device %s", self.device_id)
         self._handle_stream_connection_state(connected=False)
         if self.websocket is not None:
             try:
@@ -177,6 +190,8 @@ class SystemairHomeSolutionClient(SystemairClientBase):
 
     def _handle_stream_connection_state(self, connected: bool) -> None:  # noqa: FBT001 -- callback contract
         """Discard status-only airflow when the realtime stream is unavailable."""
+        if connected != self._stream_connected:
+            _LOGGER.debug("HomeSolution stream for device %s %s", self.device_id, "connected" if connected else "disconnected")
         self._stream_connected = connected
         if connected or self.unit is None or self.unit.airflow is None:
             return
@@ -204,16 +219,19 @@ class SystemairHomeSolutionClient(SystemairClientBase):
         """Execute one cloud request, rotating a server-rejected token once."""
         remaining_cooldown = self._rate_limit_until - monotonic()
         if remaining_cooldown > 0:
+            _LOGGER.debug("HomeSolution request skipped, rate limited for %.0fs more", remaining_cooldown)
             raise RateLimitError(retry_after=max(1, int(remaining_cooldown)))
         await self._prepare_api_request()
         try:
             try:
                 result = await asyncio.to_thread(operation)
-            except AuthenticationError:
+            except AuthenticationError as err:
+                _LOGGER.debug("HomeSolution rejected the token (%s); refreshing it and retrying once", err)
                 await self._prepare_api_request(force=True)
                 result = await asyncio.to_thread(operation)
         except RateLimitError as err:
             retry_after = err.retry_after or DEFAULT_RATE_LIMIT_COOLDOWN
+            _LOGGER.debug("HomeSolution rate limit hit; pausing requests for %ss", retry_after)
             self._rate_limit_until = max(self._rate_limit_until, monotonic() + retry_after)
             raise
         self._auth_failure_count = 0
@@ -255,6 +273,7 @@ class SystemairHomeSolutionClient(SystemairClientBase):
         # these options remain part of the shared Systemair client contract.
         del enable_alarm_details, enable_alarm_history
         if self._rate_limit_until > monotonic() and self.unit is not None and self.unit.registers:
+            _LOGGER.debug("Rate limited; serving the cached HomeSolution snapshot for device %s", self.device_id)
             return self.unit
 
         try:
@@ -274,6 +293,13 @@ class SystemairHomeSolutionClient(SystemairClientBase):
         try:
             async with self._poll_lock:
                 result = await self._execute_api_request(lambda: self._view_catalog.refresh(self.api, self.device_id))
+                _LOGGER.debug(
+                    "HomeSolution refresh for device %s: %d routes ok, %d values, errors %s",
+                    self.device_id,
+                    len(result.successful_routes),
+                    len(result.values),
+                    result.errors,
+                )
                 if result.successful_routes:
                     self._merge_refresh_values(result.values)
                     self._available = True
@@ -391,6 +417,14 @@ class SystemairHomeSolutionClient(SystemairClientBase):
 
         target, capability = write_target
         encoded_value = encode_homesolution_write_value(parameter, value)
+        _LOGGER.debug(
+            "Writing %s (register %s) = %s via HomeSolution data item %s (encoded %r)",
+            parameter.short,
+            register,
+            value,
+            target,
+            encoded_value,
+        )
         try:
             success = await self._execute_api_request(lambda: self.unit.set_value(self.api, target, encoded_value, _noprint=True))
             if not success:
@@ -423,6 +457,13 @@ class SystemairHomeSolutionClient(SystemairClientBase):
             raise SystemairApiClientError(msg)
         low_target, low_capability = low_write_target
         high_target, high_capability = high_write_target
+        _LOGGER.debug(
+            "Writing 32-bit register %s = %s via HomeSolution data items %s/%s",
+            address_1based,
+            value,
+            low_target,
+            high_target,
+        )
 
         try:
             result = await self._execute_api_request(
@@ -446,6 +487,7 @@ class SystemairHomeSolutionClient(SystemairClientBase):
 
     def _handle_ws_message(self, message: dict[str, Any]) -> None:
         """Handle incoming WebSocket messages."""
+        _LOGGER.debug("HomeSolution WebSocket message: %s", message)
         if message.get("action") == "DEVICE_STATUS_UPDATE":
             # Check if it's for our device
             props = message.get("properties", {})
