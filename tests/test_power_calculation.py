@@ -8,7 +8,13 @@ from unittest.mock import patch
 
 from custom_components.systemair.profiles.d24810 import D24810_PROFILE
 from custom_components.systemair.profiles.save import SAVE_PROFILE
-from custom_components.systemair.sensor import POWER_SENSORS, SystemairPowerSensor
+from custom_components.systemair.sensor import (
+    POWER_SENSORS,
+    SystemairPowerSensor,
+    calculate_heater_power,
+    energy_sensor_descriptions,
+    power_sensor_descriptions,
+)
 
 VSR500_LOW_EXPECTATIONS = {
     "supply_fan_power": 60.9,
@@ -63,7 +69,7 @@ class FakeCoordinator:
         self._values = {
             "REG_OUTPUT_SAF": saf_pct,
             "REG_OUTPUT_EAF": eaf_pct,
-            "REG_OUTPUT_TRIAC": heater,
+            "REG_PWM_TRIAC_OUTPUT": heater,
             "REG_FAN_SF_PWM": saf_pct,
             "REG_FAN_EF_PWM": eaf_pct,
             "REG_HC_WH_SIGNAL": heater,
@@ -159,3 +165,49 @@ class PowerCalculationTest(unittest.TestCase):
 
             with self.subTest(model=model):
                 assert power_sensor("total_power", coordinator).native_value == expected  # noqa: S101
+
+    def test_save_heater_power_follows_triac_duty_cycle(self) -> None:
+        """SAVE electric heater power is the rated power scaled by the TRIAC PWM output."""
+        coordinator = FakeCoordinator("VTR 250/B L 1000W", saf_pct=0, eaf_pct=0, heater=40)
+
+        assert power_sensor("heater_power", coordinator).native_value == 400.0  # noqa: S101, PLR2004
+        assert power_sensor("total_power", coordinator).native_value == 416.0  # noqa: S101, PLR2004
+
+    def test_save_heater_power_is_zero_when_triac_is_idle(self) -> None:
+        """An idle heater contributes nothing to the total."""
+        coordinator = FakeCoordinator("VTR 250/B L 1000W", saf_pct=0, eaf_pct=0, heater=0)
+
+        assert power_sensor("heater_power", coordinator).native_value == 0.0  # noqa: S101
+        assert power_sensor("total_power", coordinator).native_value == 16.0  # noqa: S101, PLR2004
+
+    def test_heater_power_is_unknown_without_heater_output(self) -> None:
+        """A missing heater reading keeps heater power unknown but not the fan total."""
+        coordinator = FakeCoordinator("VTR 250/B L 1000W", saf_pct=0, eaf_pct=0)
+        coordinator._values["REG_PWM_TRIAC_OUTPUT"] = None  # noqa: SLF001
+
+        assert power_sensor("heater_power", coordinator).native_value is None  # noqa: S101
+        assert power_sensor("total_power", coordinator).native_value == 16.0  # noqa: S101, PLR2004
+
+    def test_heater_output_percentage_is_clamped(self) -> None:
+        """Out-of-range duty cycles never exceed the rated heater power."""
+        assert calculate_heater_power(1000, 150, is_percentage=True) == 1000.0  # noqa: S101, PLR2004
+        assert calculate_heater_power(1000, -5, is_percentage=True) == 0.0  # noqa: S101
+        assert calculate_heater_power(1000, 1, is_percentage=False) == 1000.0  # noqa: S101, PLR2004
+
+    def test_heater_sensors_only_for_models_with_a_heater(self) -> None:
+        """Heater power and energy sensors are created only when the model has a rated heater."""
+        heater_keys = {"heater_power", "heater_energy"}
+        with_heater = {
+            d.key
+            for d in (
+                *power_sensor_descriptions("VTR 250/B L 1000W", SAVE_PROFILE),
+                *energy_sensor_descriptions("VTR 250/B L 1000W", SAVE_PROFILE),
+            )
+        }
+        without_heater = {
+            d.key for d in (*power_sensor_descriptions("VTC 300 L", SAVE_PROFILE), *energy_sensor_descriptions("VTC 300 L", SAVE_PROFILE))
+        }
+
+        assert heater_keys <= with_heater  # noqa: S101
+        assert not heater_keys & without_heater  # noqa: S101
+        assert {"total_power", "total_energy"} <= without_heater  # noqa: S101

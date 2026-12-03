@@ -35,27 +35,23 @@ ENTITY_DESCRIPTIONS = (
         key="eco_mode",
         translation_key="eco_mode",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:leaf",
         registry=parameter_map["REG_ECO_MODE_ON_OFF"],
     ),
     SystemairSwitchEntityDescription(
         key="free_cooling",
         translation_key="free_cooling",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:snowflake",
         registry=parameter_map["REG_FREE_COOLING_ON_OFF"],
     ),
     SystemairSwitchEntityDescription(
         key="manual_fan_stop_allowed",
         translation_key="manual_fan_stop_allowed",
-        icon="mdi:fan-off",
         registry=parameter_map["REG_FAN_MANUAL_STOP_ALLOWED"],
         entity_category=EntityCategory.CONFIG,
     ),
     SystemairSwitchEntityDescription(
         key="rh_demand_control",
         translation_key="rh_demand_control",
-        icon="mdi:water-percent",
         registry=parameter_map["REG_DEMC_RH_SETTINGS_ON_OFF"],
         entity_category=EntityCategory.CONFIG,
     ),
@@ -63,7 +59,6 @@ ENTITY_DESCRIPTIONS = (
         # Only useful with a CO2 sensor connected, so hidden by default.
         key="co2_demand_control",
         translation_key="co2_demand_control",
-        icon="mdi:molecule-co2",
         registry=parameter_map["REG_DEMC_CO2_SETTINGS_ON_OFF"],
         entity_category=EntityCategory.CONFIG,
         entity_registry_enabled_default=False,
@@ -71,7 +66,6 @@ ENTITY_DESCRIPTIONS = (
     SystemairSwitchEntityDescription(
         key="daylight_saving_time",
         translation_key="daylight_saving_time",
-        icon="mdi:clock-time-four-outline",
         registry=parameter_map["REG_TIME_AUTO_SUM_WIN"],
         entity_category=EntityCategory.CONFIG,
     ),

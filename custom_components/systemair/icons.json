@@ -1,19 +1,748 @@
 {
     "entity": {
+        "binary_sensor": {
+            "week_schedule_active": {
+                "default": "mdi:calendar-clock",
+                "state": {
+                    "off": "mdi:calendar-blank-outline"
+                }
+            },
+            "heat_exchange_active": {
+                "default": "mdi:sync",
+                "state": {
+                    "off": "mdi:sync-off"
+                }
+            },
+            "heater_active": {
+                "default": "mdi:radiator",
+                "state": {
+                    "off": "mdi:radiator-off"
+                }
+            },
+            "heat_recovery_active": {
+                "default": "mdi:thermometer-chevron-up"
+            },
+            "cool_recovery_active": {
+                "default": "mdi:thermometer-chevron-down"
+            },
+            "free_cooling_active": {
+                "default": "mdi:snowflake",
+                "state": {
+                    "off": "mdi:snowflake-off"
+                }
+            },
+            "defrosting_active": {
+                "default": "mdi:snowflake-melt"
+            },
+            "moisture_transfer_active": {
+                "default": "mdi:water-sync",
+                "state": {
+                    "off": "mdi:water-off"
+                }
+            },
+            "eco_function_active": {
+                "default": "mdi:leaf",
+                "state": {
+                    "off": "mdi:leaf-off"
+                }
+            },
+            "secondary_air_active": {
+                "default": "mdi:valve-open",
+                "state": {
+                    "off": "mdi:valve-closed"
+                }
+            },
+            "vacuum_cleaner_active": {
+                "default": "mdi:vacuum",
+                "state": {
+                    "off": "mdi:vacuum-outline"
+                }
+            },
+            "cooker_hood_active": {
+                "default": "mdi:pot-steam"
+            },
+            "pressure_guard_active": {
+                "default": "mdi:gauge",
+                "state": {
+                    "off": "mdi:gauge-empty"
+                }
+            },
+            "heating_active": {
+                "default": "mdi:fire",
+                "state": {
+                    "off": "mdi:fire-off"
+                }
+            },
+            "heater_cool_down_active": {
+                "default": "mdi:coolant-temperature"
+            },
+            "heater_digital_output": {
+                "default": "mdi:radiator",
+                "state": {
+                    "off": "mdi:radiator-off"
+                }
+            },
+            "emergency_thermostat": {
+                "default": "mdi:thermometer-alert",
+                "state": {
+                    "off": "mdi:thermometer-check"
+                }
+            },
+            "heating_circ_pump": {
+                "default": "mdi:pump",
+                "state": {
+                    "off": "mdi:pump-off"
+                }
+            },
+            "cooling_circ_pump": {
+                "default": "mdi:pump",
+                "state": {
+                    "off": "mdi:pump-off"
+                }
+            },
+            "changeover_circ_pump": {
+                "default": "mdi:pump",
+                "state": {
+                    "off": "mdi:pump-off"
+                }
+            },
+            "extra_controller_circ_pump": {
+                "default": "mdi:pump",
+                "state": {
+                    "off": "mdi:pump-off"
+                }
+            },
+            "changeover_feedback": {
+                "default": "mdi:swap-horizontal"
+            },
+            "free_cooling_reliable_temperatures": {
+                "default": "mdi:thermometer-check",
+                "state": {
+                    "off": "mdi:thermometer-alert"
+                }
+            },
+            "manual_fan_stop_allowed": {
+                "default": "mdi:fan-off",
+                "state": {
+                    "off": "mdi:fan"
+                }
+            }
+        },
+        "button": {
+            "reset_filter_timer": {
+                "default": "mdi:air-filter"
+            },
+            "sync_clock": {
+                "default": "mdi:clock-check-outline"
+            },
+            "clear_alarms": {
+                "default": "mdi:alert-remove-outline"
+            }
+        },
         "climate": {
             "saveconnect": {
+                "default": "mdi:hvac",
                 "state_attributes": {
                     "preset_mode": {
                         "default": "mdi:tune-variant",
                         "state": {
+                            "auto": "mdi:fan-auto",
+                            "manual": "mdi:hand-back-right",
                             "crowded": "mdi:account-multiple",
                             "refresh": "mdi:fan-plus",
                             "fireplace": "mdi:fireplace",
                             "away": "mdi:exit-run",
-                            "holiday": "mdi:bag-suitcase"
+                            "holiday": "mdi:bag-suitcase",
+                            "cooker_hood": "mdi:pot-steam",
+                            "vacuum_cleaner": "mdi:vacuum",
+                            "cdi1": "mdi:numeric-1-box-outline",
+                            "cdi2": "mdi:numeric-2-box-outline",
+                            "cdi3": "mdi:numeric-3-box-outline",
+                            "pressure_guard": "mdi:gauge"
+                        }
+                    },
+                    "fan_mode": {
+                        "default": "mdi:fan",
+                        "state": {
+                            "off": "mdi:fan-off",
+                            "low": "mdi:fan-speed-1",
+                            "medium": "mdi:fan-speed-2",
+                            "high": "mdi:fan-speed-3",
+                            "auto": "mdi:fan-auto"
                         }
                     }
                 }
+            }
+        },
+        "fan": {
+            "ventilation": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off"
+                }
+            }
+        },
+        "number": {
+            "time_delay_holiday": {
+                "default": "mdi:bag-suitcase"
+            },
+            "time_delay_away": {
+                "default": "mdi:exit-run"
+            },
+            "time_delay_fireplace": {
+                "default": "mdi:fireplace"
+            },
+            "time_delay_refresh": {
+                "default": "mdi:fan-plus"
+            },
+            "time_delay_crowded": {
+                "default": "mdi:account-multiple"
+            },
+            "filter_period": {
+                "default": "mdi:air-filter"
+            },
+            "eco_mode_temperature_offset": {
+                "default": "mdi:leaf"
+            },
+            "free_cooling_outdoor_daytime_temp": {
+                "default": "mdi:snowflake-thermometer"
+            },
+            "free_cooling_outdoor_low_limit": {
+                "default": "mdi:snowflake-thermometer"
+            },
+            "free_cooling_outdoor_high_limit": {
+                "default": "mdi:snowflake-thermometer"
+            },
+            "free_cooling_room_cancel_temp": {
+                "default": "mdi:home-thermometer"
+            },
+            "free_cooling_start_time_hours": {
+                "default": "mdi:clock-start"
+            },
+            "free_cooling_start_time_minutes": {
+                "default": "mdi:clock-start"
+            },
+            "free_cooling_end_time_hours": {
+                "default": "mdi:clock-end"
+            },
+            "free_cooling_end_time_minutes": {
+                "default": "mdi:clock-end"
+            },
+            "heating_circ_pump_start_temp": {
+                "default": "mdi:pump"
+            },
+            "heating_circ_pump_stop_delay": {
+                "default": "mdi:pump"
+            },
+            "cooling_circ_pump_stop_delay": {
+                "default": "mdi:pump"
+            },
+            "changeover_circ_pump_start_temp": {
+                "default": "mdi:pump"
+            },
+            "changeover_circ_pump_stop_delay": {
+                "default": "mdi:pump"
+            },
+            "extra_controller_circ_pump_start_temp": {
+                "default": "mdi:pump"
+            },
+            "extra_controller_circ_pump_stop_delay": {
+                "default": "mdi:pump"
+            },
+            "modbus_co2_input": {
+                "default": "mdi:molecule-co2"
+            },
+            "modbus_rh_input": {
+                "default": "mdi:water-percent"
+            },
+            "rh_setpoint_summer": {
+                "default": "mdi:water-percent"
+            },
+            "rh_setpoint_winter": {
+                "default": "mdi:water-percent"
+            },
+            "fan_level_saf_min_rpm": {
+                "default": "mdi:fan-chevron-down"
+            },
+            "fan_level_eaf_min_rpm": {
+                "default": "mdi:fan-chevron-down"
+            },
+            "fan_level_saf_low_rpm": {
+                "default": "mdi:fan-speed-1"
+            },
+            "fan_level_eaf_low_rpm": {
+                "default": "mdi:fan-speed-1"
+            },
+            "fan_level_saf_normal_rpm": {
+                "default": "mdi:fan-speed-2"
+            },
+            "fan_level_eaf_normal_rpm": {
+                "default": "mdi:fan-speed-2"
+            },
+            "fan_level_saf_high_rpm": {
+                "default": "mdi:fan-speed-3"
+            },
+            "fan_level_eaf_high_rpm": {
+                "default": "mdi:fan-speed-3"
+            },
+            "fan_level_saf_max_rpm": {
+                "default": "mdi:fan-chevron-up"
+            },
+            "fan_level_eaf_max_rpm": {
+                "default": "mdi:fan-chevron-up"
+            },
+            "outdoor_comp_winter_start_temp": {
+                "default": "mdi:snowflake-thermometer"
+            },
+            "outdoor_comp_winter_stop_temp": {
+                "default": "mdi:snowflake-thermometer"
+            },
+            "outdoor_comp_winter_max_decrease": {
+                "default": "mdi:fan-minus"
+            },
+            "outdoor_comp_summer_start_temp": {
+                "default": "mdi:sun-thermometer"
+            },
+            "outdoor_comp_summer_stop_temp": {
+                "default": "mdi:sun-thermometer"
+            },
+            "outdoor_comp_summer_max_decrease": {
+                "default": "mdi:fan-minus"
+            },
+            "moisture_transfer_setpoint": {
+                "default": "mdi:water-sync"
+            },
+            "co2_setpoint": {
+                "default": "mdi:molecule-co2"
+            }
+        },
+        "select": {
+            "fan_speed_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "auto": "mdi:fan-auto"
+                }
+            },
+            "temperature_control_mode": {
+                "default": "mdi:thermostat",
+                "state": {
+                    "supply_air": "mdi:home-import-outline",
+                    "room_air": "mdi:home-thermometer",
+                    "extract_air": "mdi:home-export-outline"
+                }
+            },
+            "fan_regulation_unit": {
+                "default": "mdi:tune",
+                "state": {
+                    "manual_percent": "mdi:percent",
+                    "manual_rpm": "mdi:speedometer",
+                    "pressure": "mdi:gauge",
+                    "flow": "mdi:weather-windy",
+                    "external": "mdi:import"
+                }
+            },
+            "defrosting_mode": {
+                "default": "mdi:snowflake-melt"
+            },
+            "free_cooling_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "free_cooling_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "demand_control_min_fan_level": {
+                "default": "mdi:fan-chevron-down"
+            },
+            "demand_control_max_fan_level": {
+                "default": "mdi:fan-chevron-up"
+            },
+            "crowded_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "crowded_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "refresh_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "refresh_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "fireplace_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "fireplace_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "away_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "away_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "holiday_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "holiday_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "cooker_hood_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "cooker_hood_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "vacuum_cleaner_supply_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            },
+            "vacuum_cleaner_extract_fan_level": {
+                "default": "mdi:fan",
+                "state": {
+                    "off": "mdi:fan-off",
+                    "minimum": "mdi:fan-chevron-down",
+                    "low": "mdi:fan-speed-1",
+                    "normal": "mdi:fan-speed-2",
+                    "high": "mdi:fan-speed-3",
+                    "maximum": "mdi:fan-chevron-up"
+                }
+            }
+        },
+        "sensor": {
+            "analog_input_ui_1": {
+                "default": "mdi:sine-wave"
+            },
+            "analog_input_ui_2": {
+                "default": "mdi:sine-wave"
+            },
+            "outside_air_temperature": {
+                "default": "mdi:sun-thermometer"
+            },
+            "room_air_temperature": {
+                "default": "mdi:home-thermometer"
+            },
+            "extract_air_temperature": {
+                "default": "mdi:home-export-outline"
+            },
+            "efficiency_temperature_sensor_eft": {
+                "default": "mdi:thermometer"
+            },
+            "supply_air_temperature": {
+                "default": "mdi:home-import-outline"
+            },
+            "overheat_temperature": {
+                "default": "mdi:thermometer-alert"
+            },
+            "extract_air_relative_humidity": {
+                "default": "mdi:water-percent"
+            },
+            "meter_saf_rpm": {
+                "default": "mdi:speedometer"
+            },
+            "meter_eaf_rpm": {
+                "default": "mdi:speedometer"
+            },
+            "meter_saf_reg_speed": {
+                "default": "mdi:fan"
+            },
+            "meter_eaf_reg_speed": {
+                "default": "mdi:fan"
+            },
+            "d24810_system_type": {
+                "default": "mdi:information-outline"
+            },
+            "filter_days": {
+                "default": "mdi:air-filter"
+            },
+            "heater_output_value": {
+                "default": "mdi:radiator"
+            },
+            "heat_exchanger_output": {
+                "default": "mdi:sync"
+            },
+            "heat_recovery_efficiency": {
+                "default": "mdi:heat-wave"
+            },
+            "heating_demand": {
+                "default": "mdi:fire"
+            },
+            "heater_analog_output": {
+                "default": "mdi:radiator"
+            },
+            "changeover_analog_output": {
+                "default": "mdi:swap-horizontal"
+            },
+            "heating_circ_pump_counter": {
+                "default": "mdi:pump"
+            },
+            "cooling_circ_pump_counter": {
+                "default": "mdi:pump"
+            },
+            "changeover_circ_pump_counter": {
+                "default": "mdi:pump"
+            },
+            "extra_controller_circ_pump_counter": {
+                "default": "mdi:pump"
+            },
+            "filter_remaining_time": {
+                "default": "mdi:air-filter"
+            },
+            "filter_last_replaced": {
+                "default": "mdi:air-filter"
+            },
+            "user_mode_remaining_time": {
+                "default": "mdi:timer-sand"
+            },
+            "free_cooling_state": {
+                "default": "mdi:snowflake-thermometer"
+            },
+            "free_cooling_heater_block_counter": {
+                "default": "mdi:timer-lock-outline"
+            },
+            "iaq_level": {
+                "default": "mdi:gauge"
+            },
+            "demand_active_controller": {
+                "default": "mdi:tune-variant"
+            },
+            "auto_mode_source": {
+                "default": "mdi:auto-mode"
+            },
+            "defrosting_state": {
+                "default": "mdi:snowflake-melt"
+            },
+            "summer_winter_state": {
+                "default": "mdi:sun-snowflake-variant"
+            },
+            "supply_airflow": {
+                "default": "mdi:home-import-outline"
+            },
+            "extract_airflow": {
+                "default": "mdi:home-export-outline"
+            },
+            "supply_fan_power": {
+                "default": "mdi:fan"
+            },
+            "extract_fan_power": {
+                "default": "mdi:fan"
+            },
+            "heater_power": {
+                "default": "mdi:radiator"
+            },
+            "supply_fan_energy": {
+                "default": "mdi:fan"
+            },
+            "extract_fan_energy": {
+                "default": "mdi:fan"
+            },
+            "heater_energy": {
+                "default": "mdi:radiator"
+            },
+            "active_alarms": {
+                "default": "mdi:alert-circle-outline",
+                "state": {
+                    "0": "mdi:check-circle-outline"
+                }
+            },
+            "alarm_history": {
+                "default": "mdi:history"
+            },
+            "alarm_reg_alarm_frost_prot_alarm": {
+                "default": "mdi:snowflake-alert"
+            },
+            "alarm_reg_alarm_defrosting_alarm": {
+                "default": "mdi:snowflake-alert"
+            },
+            "alarm_reg_alarm_saf_rpm_alarm": {
+                "default": "mdi:fan-alert"
+            },
+            "alarm_reg_alarm_eaf_rpm_alarm": {
+                "default": "mdi:fan-alert"
+            },
+            "alarm_reg_alarm_sat_alarm": {
+                "default": "mdi:thermometer-alert"
+            },
+            "alarm_reg_alarm_eat_alarm": {
+                "default": "mdi:thermometer-alert"
+            },
+            "alarm_reg_alarm_rgs_alarm": {
+                "default": "mdi:sync-alert"
+            },
+            "alarm_reg_alarm_filter_alarm": {
+                "default": "mdi:air-filter"
+            },
+            "alarm_reg_alarm_co2_alarm": {
+                "default": "mdi:molecule-co2"
+            },
+            "alarm_reg_alarm_low_sat_alarm": {
+                "default": "mdi:thermometer-alert"
+            },
+            "alarm_reg_alarm_overheat_temperature_alarm": {
+                "default": "mdi:thermometer-alert"
+            },
+            "alarm_reg_alarm_fire_alarm_alarm": {
+                "default": "mdi:fire-alert"
+            },
+            "alarm_reg_alarm_filter_warning_alarm": {
+                "default": "mdi:air-filter"
+            },
+            "alarm_reg_alarm_type_a": {
+                "default": "mdi:alert-octagon-outline"
+            },
+            "alarm_reg_alarm_type_b": {
+                "default": "mdi:alert-outline"
+            },
+            "alarm_reg_alarm_type_c": {
+                "default": "mdi:information-outline"
+            }
+        },
+        "switch": {
+            "eco_mode": {
+                "default": "mdi:leaf",
+                "state": {
+                    "off": "mdi:leaf-off"
+                }
+            },
+            "free_cooling": {
+                "default": "mdi:snowflake",
+                "state": {
+                    "off": "mdi:snowflake-off"
+                }
+            },
+            "manual_fan_stop_allowed": {
+                "default": "mdi:fan-off",
+                "state": {
+                    "off": "mdi:fan"
+                }
+            },
+            "daylight_saving_time": {
+                "default": "mdi:sun-clock"
+            },
+            "rh_demand_control": {
+                "default": "mdi:water-percent",
+                "state": {
+                    "off": "mdi:water-off"
+                }
+            },
+            "co2_demand_control": {
+                "default": "mdi:molecule-co2"
             }
         }
     }

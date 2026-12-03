@@ -230,6 +230,9 @@
             },
             "free_cooling_reliable_temperatures": {
                 "name": "Достоверность температур свободного охлаждения"
+            },
+            "manual_fan_stop_allowed": {
+                "name": "Разрешить ручную остановку вентилятора"
             }
         },
         "climate": {
@@ -421,6 +424,9 @@
             "efficiency_temperature_sensor_eft": {
                 "name": "Датчик температуры эффективности (EFT)"
             },
+            "heat_recovery_efficiency": {
+                "name": "Эффективность рекуперации"
+            },
             "supply_air_temperature": {
                 "name": "Температура приточного воздуха"
             },
@@ -516,6 +522,9 @@
             "extract_fan_power": {
                 "name": "Мощность вытяжного вентилятора"
             },
+            "heater_power": {
+                "name": "Мощность электронагревателя"
+            },
             "total_power": {
                 "name": "Общее энергопотребление"
             },
@@ -524,6 +533,9 @@
             },
             "extract_fan_energy": {
                 "name": "Энергопотребление вытяжного вентилятора"
+            },
+            "heater_energy": {
+                "name": "Энергия электронагревателя"
             },
             "total_energy": {
                 "name": "Общее потребление энергии"

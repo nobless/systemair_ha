@@ -96,7 +96,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         key="filter_period",
         translation_key="filter_period",
         entity_category=EntityCategory.CONFIG,
-        icon="mdi:filter-cog",
         native_step=1,
         mode=NumberMode.SLIDER,
         native_unit_of_measurement=UnitOfTime.MONTHS,
@@ -271,7 +270,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=1,
         mode=NumberMode.BOX,
         native_unit_of_measurement=UnitOfRatio.PARTS_PER_MILLION,
-        icon="mdi:molecule-co2",
         registry=parameter_map["REG_SENSOR_MODBUS_CO2"],
     ),
     SystemairNumberEntityDescription(
@@ -282,7 +280,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=1,
         mode=NumberMode.BOX,
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
-        icon="mdi:water-percent",
         registry=parameter_map["REG_SENSOR_MODBUS_RHS"],
     ),
     SystemairNumberEntityDescription(
@@ -315,7 +312,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=1,
         mode=NumberMode.SLIDER,
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
-        icon="mdi:fan-minus",
         registry=parameter_map["REG_FAN_OUTDOOR_COMP_VALUE_WINTER"],
     ),
     SystemairNumberEntityDescription(
@@ -348,7 +344,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=1,
         mode=NumberMode.SLIDER,
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
-        icon="mdi:fan-minus",
         registry=parameter_map["REG_FAN_OUTDOOR_COMP_VALUE_SUMMER"],
     ),
     SystemairNumberEntityDescription(
@@ -360,7 +355,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=1,
         mode=NumberMode.SLIDER,
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
-        icon="mdi:water-sync",
         registry=parameter_map["REG_ROTOR_RH_TRANSFER_CTRL_SETPOINT"],
     ),
     SystemairNumberEntityDescription(
@@ -372,7 +366,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement=UnitOfRatio.PARTS_PER_MILLION,
-        icon="mdi:molecule-co2",
         registry=parameter_map["REG_DEMC_CO2_SETTINGS_SP"],
         entity_registry_enabled_default=False,
     ),
@@ -384,7 +377,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=1,
         mode=NumberMode.SLIDER,
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
-        icon="mdi:water-percent",
         registry=parameter_map["REG_DEMC_RH_SETTINGS_SP_SUMMER"],
     ),
     SystemairNumberEntityDescription(
@@ -395,7 +387,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=1,
         mode=NumberMode.SLIDER,
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
-        icon="mdi:water-percent",
         registry=parameter_map["REG_DEMC_RH_SETTINGS_SP_WINTER"],
     ),
     SystemairNumberEntityDescription(
@@ -405,7 +396,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-1",
         registry=parameter_map["REG_FAN_LEVEL_SAF_MIN_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -415,7 +405,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-1",
         registry=parameter_map["REG_FAN_LEVEL_EAF_MIN_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -425,7 +414,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-1",
         registry=parameter_map["REG_FAN_LEVEL_SAF_LOW_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -435,7 +423,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-1",
         registry=parameter_map["REG_FAN_LEVEL_EAF_LOW_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -445,7 +432,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-2",
         registry=parameter_map["REG_FAN_LEVEL_SAF_NORMAL_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -455,7 +441,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-2",
         registry=parameter_map["REG_FAN_LEVEL_EAF_NORMAL_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -465,7 +450,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-3",
         registry=parameter_map["REG_FAN_LEVEL_SAF_HIGH_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -475,7 +459,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-3",
         registry=parameter_map["REG_FAN_LEVEL_EAF_HIGH_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -485,7 +468,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-3",
         registry=parameter_map["REG_FAN_LEVEL_SAF_MAX_RPM"],
     ),
     SystemairNumberEntityDescription(
@@ -495,7 +477,6 @@ NUMBERS: tuple[SystemairNumberEntityDescription, ...] = (
         native_step=10,
         mode=NumberMode.BOX,
         native_unit_of_measurement="RPM",
-        icon="mdi:fan-speed-3",
         registry=parameter_map["REG_FAN_LEVEL_EAF_MAX_RPM"],
     ),
 )

@@ -230,6 +230,9 @@
             },
             "free_cooling_reliable_temperatures": {
                 "name": "Free Cooling Temperatures Reliable"
+            },
+            "manual_fan_stop_allowed": {
+                "name": "Allow manual fan stop"
             }
         },
         "climate": {
@@ -427,6 +430,9 @@
             "efficiency_temperature_sensor_eft": {
                 "name": "Efficiency temperature sensor (EFT)"
             },
+            "heat_recovery_efficiency": {
+                "name": "Heat recovery efficiency"
+            },
             "supply_air_temperature": {
                 "name": "Supply air temperature"
             },
@@ -528,6 +534,9 @@
             "extract_fan_power": {
                 "name": "Extract Fan Power"
             },
+            "heater_power": {
+                "name": "Heater Power"
+            },
             "total_power": {
                 "name": "Total Power Consumption"
             },
@@ -536,6 +545,9 @@
             },
             "extract_fan_energy": {
                 "name": "Extract Fan Energy"
+            },
+            "heater_energy": {
+                "name": "Heater Energy"
             },
             "total_energy": {
                 "name": "Total Energy Consumption"
