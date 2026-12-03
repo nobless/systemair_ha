@@ -89,6 +89,12 @@ class AirflowCardTest(unittest.TestCase):
         assert "customElements.define(CARD_TYPE" in text  # noqa: S101
         assert '"heat_recovery_power"' in text  # noqa: S101
 
+    def test_clicks_are_bound_to_the_diagram(self) -> None:
+        """Values open their entity: the handler must sit on the diagram, not the first svg (the settings icon)."""
+        text = CARD.read_text(encoding="utf-8")
+        assert 'querySelector("svg.diagram")' in text  # noqa: S101
+        assert text.count('<svg class="diagram"') == 1  # noqa: S101
+
 
 class EftNotFittedTest(unittest.TestCase):
     """A 0.0 °C EFT reading means no sensor unless outdoor or extract air is near freezing."""
